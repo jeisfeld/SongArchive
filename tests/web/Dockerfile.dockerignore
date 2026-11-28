@@ -6,7 +6,9 @@
 !tests/web/archive.conf
 !tests/web/db_config.php
 !tests/web/fixture.sql
+!tests/web/chants-document.xml
 !web/
+!web/.htaccess
 !web/*.html
 !web/*.php
 !web/favicon.ico
@@ -14,6 +16,8 @@ web/db_config.php
 !web/admin/
 !web/admin/*.php
 !web/admin/index.html
+!web/admin/chord-import/
+!web/admin/chord-import/import_chants.py
 !web/vip/
 !web/vip/index.php
 !web/css/

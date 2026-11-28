@@ -95,7 +95,7 @@ height, the viewer uses some of it between a lyric line and the next chord line.
 Long or dense sheets can scroll at the fitted size, with the chord and lyric
 rows moving together.
 
-When several Word headings share a number, `tools/chant-variants.json` maps them
+For command-line imports, `tools/chant-variants.json` maps repeated Word headings
 to database IDs in **document order**. This order differs from the filename order
 for `0159` and `0187`. The second `0484` arrangement has no assigned ID and
 `06xx` is a placeholder, so the importer reports and skips them. Update the map
@@ -104,10 +104,35 @@ arrangements stops the export.
 
 ## Release the public website and Android app
 
-Deploy `web/search.php`, `web/chord_markup.php`, `web/js/songbook.js`,
-`web/css/songbook.css`, `web/download_data.php` and `web/check_update.php`
-along with `search.php`, `download_data.php` and `check_update.php` under
-`web/admin/`. Keep Apache Basic Auth enabled for `/admin/` and `/vip/`.
+Deploy the updated `web/` files together so the public viewer and editor can
+load the shared renderer. Keep Apache Basic Auth enabled for `/admin/` and
+`/vip/`.
 The website uses the existing `chordmarkup` data as soon as the files are
 deployed. Publish the updated Android build so users can fetch the sheets
 through the regular archive update.
+
+## Edit a song’s chord markup on the website
+
+Open **Edit Song** in the admin page. Change the JSON in **Chord markup (JSON)**
+and check the live landscape preview. The form opens first and loads the
+preview when it comes into view or you edit the markup. On a narrow screen, the
+preview appears below the editor. Use **Save** to apply the draft or clear the
+field and save to remove the sheet.
+
+**Extract from Chants.docx** looks for a single Word heading that starts with
+the current song’s ID. Include any leading zeroes and suffix, such as `0159a`.
+If that ID appears twice, give the arrangements distinct IDs in Word before
+extracting. Extraction preserves `"enabled": false` from the current draft.
+Review the preview and save when ready.
+
+Deploy the contents of `web/` to the site’s document root, including
+`.htaccess` and `admin/chord-import/import_chants.py`. Place `Chants.docx` at
+the site root. The PHP worker needs Python 3 on its PATH, `proc_open`, and
+read access to the document and importer files.
+Extraction errors in the editor report the PHP checks and the end of the
+Python error output. The file paths are the paths checked by the PHP worker.
+Keep Apache Basic Auth on `/admin/`. Before placing `Chants.docx` in the
+document root, verify that Apache denies direct downloads of it. The supplied
+`.htaccess` rule also blocks direct downloads of the importer script.
+Configure the same rule in the virtual host if Apache ignores
+`.htaccess`.

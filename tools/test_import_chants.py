@@ -6,9 +6,6 @@ from tempfile import TemporaryDirectory
 import unittest
 from zipfile import ZipFile
 
-from import_chants import read_document
-
-
 IMPORTER = Path(__file__).with_name("import_chants.py")
 DOCUMENT = """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
 <w:body>
@@ -46,7 +43,7 @@ class ImportChantsTest(unittest.TestCase):
             images.writestr("X004 Image only.jpg", b"")
 
     def test_heading_preserves_comment_runs_and_plain_fields(self):
-        sheet = read_document(self.docx)["X001"][0]
+        sheet = json.loads(self.run_importer().stdout)["X001"]
 
         self.assertEqual(sheet["title"], "Morning River [A quiet song]")
         self.assertEqual(sheet["details"], ["(Ada Example) [Translation]", "Capo 2"])
@@ -57,7 +54,7 @@ class ImportChantsTest(unittest.TestCase):
         ])
 
     def test_additional_text_distinguishes_line_breaks_from_paragraphs(self):
-        lines = read_document(self.docx)["X001"][0]["lines"]
+        lines = json.loads(self.run_importer().stdout)["X001"]["lines"]
         notes = [line for line in lines if line["kind"] == "note"]
 
         self.assertEqual([line["runs"][0]["text"] for line in notes], [
@@ -89,6 +86,23 @@ class ImportChantsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0)
         self.assertIn("WHERE id = 'X001';", result.stdout)
         self.assertNotIn("WHERE id = 'X007';", result.stdout)
+
+    def test_command_line_default_map_preserves_variant_order(self):
+        arrangements = """
+  <w:p><w:pPr><w:pStyle w:val="Liedtitel"/></w:pPr><w:r><w:t>0159 First arrangement</w:t></w:r></w:p>
+  <w:p><w:pPr><w:pStyle w:val="Akkorde"/></w:pPr><w:r><w:t>C</w:t></w:r></w:p>
+  <w:p><w:pPr><w:pStyle w:val="Liedtitel"/></w:pPr><w:r><w:t>0159 Second arrangement</w:t></w:r></w:p>
+  <w:p><w:pPr><w:pStyle w:val="Akkorde"/></w:pPr><w:r><w:t>D</w:t></w:r></w:p>
+"""
+        with ZipFile(self.docx, "w") as docx:
+            docx.writestr("word/document.xml", DOCUMENT.replace("</w:body>", arrangements + "</w:body>"))
+        result = subprocess.run(
+            [sys.executable, str(IMPORTER), str(self.docx), "--song", "0159a"],
+            capture_output=True, text=True, check=False,
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["0159a"]["title"], "First arrangement")
 
     def test_strict_image_check_fails_for_missing_word_section(self):
         result = self.run_importer("--strict-images")
