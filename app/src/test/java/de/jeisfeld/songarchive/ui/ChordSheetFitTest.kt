@@ -42,6 +42,15 @@ class ChordSheetFitTest {
     }
 
     @Test
+    fun fittedWidthUsesActualMeasurementsWhenGlyphWidthsRoundDifferently() {
+        val (scale, width) = fitChordSheetWidth(1f, 400) { if (it >= 0.9f) 430 else 380 }
+
+        assertTrue(scale < 0.9f)
+        assertEquals(380, width)
+        assertEquals(1f to 430, fitChordSheetWidth(1f, null) { 430 })
+    }
+
+    @Test
     fun tallSheetStaysUprightAndKeepsEnoughTextSizeToScroll() {
         val fit = chordSheetFit(IntSize(384, 1600), IntSize(390, 840), 32, 60)
 

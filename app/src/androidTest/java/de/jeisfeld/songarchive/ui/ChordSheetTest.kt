@@ -1,18 +1,72 @@
 package de.jeisfeld.songarchive.ui
 
 import android.content.res.Configuration
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.createFontFamilyResolver
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import de.jeisfeld.songarchive.R
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class ChordSheetTest {
+    @Test
+    fun bundledChordFontKeepsEqualColumnsAcrossCharactersAndStyles() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val measurer = TextMeasurer(createFontFamilyResolver(context), Density(2f), LayoutDirection.Ltr)
+        val width = measurer.measure("iii ♭", chordRowStyle).size.width
+
+        assertNotEquals(FontFamily.Monospace, chordRowStyle.fontFamily)
+        for (weight in listOf(FontWeight.Normal, FontWeight.Bold)) {
+            for (style in listOf(FontStyle.Normal, FontStyle.Italic)) {
+                val styledRow = chordRowStyle.copy(fontWeight = weight, fontStyle = style)
+                assertEquals(width, measurer.measure("WWW ♯", styledRow).size.width)
+            }
+        }
+    }
+
+    @Test
+    fun longScaledRowHasRoomForItsLastCharactersAndAnnotation() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val density = Density(1.75f)
+        val measurer = TextMeasurer(createFontFamilyResolver(context), density, LayoutDirection.Ltr)
+        val text = AnnotatedString("  ".repeat(12) + "A long aligned lyric line with dashes — and a final ♭♯")
+        val line = ChordSheetLine("lyrics", text, "12345", "pitch", null)
+        val sheet = ChordSheet(AnnotatedString("Rehearsal"), ChordSheetHeadingDetails(emptyList(), emptyList()), listOf(line))
+        val scale = 0.87f
+        val width = measureChordSheetWidth(sheet, measurer, density, scale)
+        val scaledStyle = with(density) {
+            chordRowStyle.copy(fontSize = (chordRowStyle.fontSize.toPx() * scale).toSp())
+        }
+        val asideWidth = with(density) {
+            val style = TextStyle(fontSize = (12.5.sp.toPx() * scale).toSp())
+            measurer.measure(line.aside, style, softWrap = false).size.width + (16.dp * scale).roundToPx()
+        }
+
+        val layout = measurer.measure(
+            text, scaledStyle, softWrap = false, constraints = Constraints.fixedWidth(width - asideWidth)
+        )
+        assertFalse(layout.hasVisualOverflow)
+        assertEquals(text.length, layout.getLineEnd(0))
+    }
+
     @Test
     fun receivedSheetWinsOverLocalMarkupAndWorksWithoutACatalogEntry() {
         val local = """{"version":1,"title":"Local","details":[],"lines":[{"kind":"chords","runs":[{"text":"Am"}]}]}"""

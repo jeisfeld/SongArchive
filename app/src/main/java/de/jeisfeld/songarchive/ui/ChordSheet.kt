@@ -36,10 +36,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.verticalScrollAxisRange
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontSynthesis
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.BaselineShift
@@ -186,7 +189,16 @@ private fun chordSheetColor(tone: String, default: Color = SheetInk) = when (ton
     else -> default
 }
 
-private val chordRowStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 16.sp, lineHeight = 22.sp)
+internal val chordRowStyle = TextStyle(
+    fontFamily = FontFamily(
+        Font(R.font.chord_mono_regular),
+        Font(R.font.chord_mono_bold, FontWeight.Bold)
+    ),
+    fontSynthesis = FontSynthesis.Style,
+    fontFeatureSettings = "'liga' 0, 'clig' 0",
+    fontSize = 16.sp,
+    lineHeight = 22.sp
+)
 private val chordAsideStyle = TextStyle(fontSize = 12.5.sp, lineHeight = 22.sp)
 private val chordNoteStyle = TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 13.6.sp, lineHeight = 18.7.sp)
 private val chordTitleStyle = TextStyle(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold)
@@ -200,19 +212,7 @@ internal fun ChordSheetContent(sheet: ChordSheet, onLandscapeSheet: (Boolean) ->
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val naturalWidth = remember(sheet, measurer, density) {
-        with(density) {
-            val minWidth = (24 * chordRowStyle.fontSize.toPx()).roundToInt()
-            val widestRow = sheet.lines.maxOf { line ->
-                val mainWidth = if (line.kind == "note") 0 else {
-                    measurer.measure(line.text, chordRowStyle, softWrap = false).size.width
-                }
-                val asideWidth = if (line.aside.isEmpty()) 0 else {
-                    chordColumnGap.roundToPx() + measurer.measure(line.aside, chordAsideStyle, softWrap = false).size.width
-                }
-                mainWidth + asideWidth
-            }
-            maxOf(minWidth, widestRow + 1)
-        }
+        measureChordSheetWidth(sheet, measurer, density, 1f)
     }
     val hasNotes = sheet.lines.any { it.kind == "note" }
     val sidePadding = dimensionResource(R.dimen.chord_sheet_side_padding)
@@ -224,20 +224,26 @@ internal fun ChordSheetContent(sheet: ChordSheet, onLandscapeSheet: (Boolean) ->
         val natural = subcompose("natural") { ChordSheetPage(sheet, naturalPageWidth, 1f) }
             .single().measure(Constraints.fixedWidth(naturalWidth))
         val window = IntSize(constraints.maxWidth, constraints.maxHeight)
+        val horizontalPadding = 2 * sidePadding.roundToPx()
         val verticalPadding = topPadding.roundToPx() + bottomPadding.roundToPx()
         val fit = chordSheetFit(
             sheet = IntSize(natural.width, natural.height),
             window = window,
-            horizontalPadding = 2 * sidePadding.roundToPx(),
+            horizontalPadding = horizontalPadding,
             verticalPadding = verticalPadding,
             hasNotes = hasNotes
         )
-        val sheetWidth = ceil(naturalWidth * fit.scale).toInt().toDp()
+        val availableWidth = fit.viewport.width - horizontalPadding - 2
+        // Keep an intentionally oversized sheet pannable when the scale floor determines its size.
+        val widthLimit = availableWidth.takeIf { it > 1 && fit.scale <= it.toFloat() / naturalWidth }
+        val (fittedScale, fittedWidth) = fitChordSheetWidth(fit.scale, widthLimit) { scale ->
+            if (scale == 1f) naturalWidth else measureChordSheetWidth(sheet, measurer, density, scale)
+        }
         val landscapeHeight = if (fit.landscape) fit.viewport.height - verticalPadding else 0
         val page = subcompose("fitted") {
             LaunchedEffect(fit.landscape) { onLandscapeSheet(fit.landscape) }
             PannableChordSheet(
-                sheet, sheetWidth, fit, landscapeHeight,
+                sheet, fittedWidth.toDp(), fit.copy(scale = fittedScale), landscapeHeight,
                 Modifier.padding(
                     start = sidePadding, end = sidePadding, top = topPadding, bottom = bottomPadding
                 )
@@ -254,6 +260,44 @@ internal fun ChordSheetContent(sheet: ChordSheet, onLandscapeSheet: (Boolean) ->
             }
         }
     }
+}
+
+internal fun measureChordSheetWidth(sheet: ChordSheet, measurer: TextMeasurer, density: Density, scale: Float): Int =
+    with(density) {
+        val rowStyle = chordRowStyle.scaled(density, scale)
+        val asideStyle = chordAsideStyle.scaled(density, scale)
+        val minWidth = ceil(24 * rowStyle.fontSize.toPx()).toInt()
+        val columnGap = (chordColumnGap * scale).roundToPx()
+        val widestRow = sheet.lines.maxOf { line ->
+            val mainWidth = if (line.kind == "note") 0 else {
+                measurer.measure(line.text.ifEmpty { AnnotatedString(" ") }, rowStyle, softWrap = false).size.width
+            }
+            val asideWidth = if (line.aside.isEmpty()) 0 else {
+                columnGap + measurer.measure(line.aside, asideStyle, softWrap = false).size.width
+            }
+            mainWidth + asideWidth
+        }
+        // Leave room for italic glyphs that draw slightly past their advance width.
+        val inkPadding = (2.dp * maxOf(1f, scale)).roundToPx().coerceAtLeast(1)
+        maxOf(minWidth, widestRow + inkPadding)
+    }
+
+internal fun fitChordSheetWidth(
+    preferredScale: Float,
+    widthLimit: Int?,
+    measureWidth: (Float) -> Int
+): Pair<Float, Int> {
+    var scale = preferredScale
+    var width = measureWidth(scale)
+    if (widthLimit != null) {
+        repeat(3) {
+            if (width <= widthLimit) return scale to width
+            // Glyph advances and the column gap can round differently at each font size.
+            scale *= (widthLimit - 1).toFloat() / width
+            width = measureWidth(scale)
+        }
+    }
+    return scale to width
 }
 
 @Composable
@@ -402,7 +446,7 @@ private fun ChordSheetPage(
                     ),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    val text = if (line.text.isEmpty()) AnnotatedString(" ") else line.text
+                    val text = line.text.ifEmpty { AnnotatedString(" ") }
                     val textModifier = Modifier.weight(1f).alignByBaseline()
                     if (isNote) {
                         BasicText(

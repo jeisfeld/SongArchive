@@ -58,8 +58,11 @@ to be available.
 
 The importer uses paragraph styles for song headings, chord rows, lyrics,
 additional text and pitch hints. Leading and interior spaces in the chord and
-lyric rows define their alignment. A tab opens the annotation column for pitch
-hints or repeats. Titles and their tab-separated details carry credits, references,
+lyric rows define their alignment. Android bundles Noto Sans Mono for these
+rows to preserve the columns when a device uses a custom font. It measures
+the chord, lyric, and annotation columns at the rendered font size. A tab
+opens the annotation column for pitch hints or repeats. Titles and their
+tab-separated details carry credits, references,
 and capo information. The viewer places the title on the left, centers credits
 in the space between the title and capo, and aligns the capo with the right
 edge. It scales the headline separately so it fits on one line. Re-export and
