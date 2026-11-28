@@ -129,7 +129,7 @@ function fitChordText(element) {
 	}
 }
 
-function fitChordSheet(container, viewport, { allowSideways = true } = {}) {
+function fitChordSheet(container, viewport, { allowSideways = true, initialZoom = 1 } = {}) {
 	const sheet = viewport.querySelector(".chord-sheet");
 	const notice = viewport.querySelector(".chord-sheet-import-notice");
 	const notes = sheet.querySelectorAll(".chord-sheet-note .chord-sheet-main");
@@ -143,7 +143,7 @@ function fitChordSheet(container, viewport, { allowSideways = true } = {}) {
 	const pairCount = sheet.querySelectorAll(".chord-sheet-lyrics + .chord-sheet-chords").length;
 	let fittedSize = baseFontSize;
 	let fittedGap = 0;
-	let zoom = 1;
+	let zoom = initialZoom;
 
 	function sizeSheet(scale, gap) {
 		sheet.style.fontSize = `${fittedSize * scale}px`;
@@ -187,7 +187,7 @@ function fitChordSheet(container, viewport, { allowSideways = true } = {}) {
 	});
 	const observer = new ResizeObserver(fit);
 	observer.observe(container);
-	return observer;
+	return { disconnect: () => observer.disconnect(), getZoom: () => zoom };
 }
 
 function enableChordSheetGestures(viewport, zoomAt) {

@@ -1,0 +1,62 @@
+package de.jeisfeld.songarchive.ui
+
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withStyle
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
+import org.junit.Test
+
+class ChordTransposeTest {
+    @Test
+    fun canonicalNotesTransposeRootsAndBassWhileKeepingChordQualities() {
+        val sheet = sheet(line("chords", "Bb Fmaj7/E [Gb] E♭m7/B♭ G6/9 (Original: Am-F-C-G)"))
+
+        assertEquals(
+            "B  F#maj7/F [G]  Em7/B   G#6/9 (Original: Bbm-F#-C#-G#)",
+            sheet.transpose(1).lines.single().text.text
+        )
+        assertSame(sheet, sheet.transpose(0))
+        assertEquals("Bb", sheet(line("chords", "B")).transpose(-1).lines.single().text.text)
+    }
+
+    @Test
+    fun growingChordsShareExtraColumnsWithAlternateChordsAndEveryFollowingLyric() {
+        val underlined = buildAnnotatedString {
+            append("la la ")
+            withStyle(SpanStyle(textDecoration = TextDecoration.Underline)) { append("la") }
+        }
+        val note = line("note", "Fmaj7/E")
+        val pitch = line("pitch", "F C")
+        val chords = line("chords", "F  G C").copy(aside = "F", asideTone = "pitch")
+        val result = sheet(
+            chords, line("chords", "A  B D"), line("lyrics", "").copy(text = underlined),
+            line("lyrics", "do do do"), note, pitch
+        ).transpose(1).lines
+
+        assertEquals(listOf("F# G# C#", "Bb C  Eb", "la la  la", "do do  do", "Fmaj7/E", "F C"),
+            result.map { it.text.text })
+        val underline = result[2].text.spanStyles.single()
+        assertEquals(7, underline.start)
+        assertEquals(9, underline.end)
+        assertEquals(TextDecoration.Underline, underline.item.textDecoration)
+        assertEquals("F", result.first().aside)
+        assertSame(note, result[4])
+        assertSame(pitch, result[5])
+    }
+
+    @Test
+    fun transposeControlsWrapInBothDirections() {
+        assertEquals(-5, cycleChordTranspose(6, 1))
+        assertEquals(6, cycleChordTranspose(-5, -1))
+        assertEquals(0, cycleChordTranspose(1, -1))
+    }
+
+    private fun line(kind: String, text: String) = ChordSheetLine(kind, AnnotatedString(text), "", "", null)
+
+    private fun sheet(vararg lines: ChordSheetLine) = ChordSheet(
+        AnnotatedString("Rehearsal"), ChordSheetHeadingDetails(emptyList(), emptyList()), lines.toList()
+    )
+}

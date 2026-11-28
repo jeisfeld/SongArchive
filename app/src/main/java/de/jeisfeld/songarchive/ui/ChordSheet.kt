@@ -258,7 +258,7 @@ internal fun ChordSheetContent(sheet: ChordSheet, onLandscapeSheet: (Boolean) ->
 
 @Composable
 private fun PannableChordSheet(sheet: ChordSheet, width: Dp, fit: ChordSheetFit, landscapeHeight: Int, modifier: Modifier) {
-    var transform by remember(sheet, fit) { mutableStateOf(ChordSheetTransform()) }
+    var transform by remember { mutableStateOf(ChordSheetTransform()) }
     var pageSize by remember { mutableStateOf(IntSize.Zero) }
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
 

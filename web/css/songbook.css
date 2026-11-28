@@ -564,3 +564,37 @@ body.no-scroll {
 	height: 100dvh;
 	overflow: hidden;
 }
+
+.chord-transpose-controls {
+	position: absolute;
+	z-index: 10;
+	top: 4px;
+	right: 54px;
+	display: flex;
+	width: max-content;
+	align-items: center;
+	border-radius: 8px;
+	background: white;
+	color: var(--text-color);
+}
+
+.chord-transpose-controls .control-btn {
+	width: 36px;
+	height: 36px;
+	padding: 4px;
+	background: white;
+}
+
+.chord-transpose-controls output {
+	min-width: 2.5em;
+	text-align: center;
+	font-variant-numeric: tabular-nums;
+}
+
+#popup:has(.chord-sheet-sideways) .chord-transpose-controls {
+	top: 50px;
+	left: 100%;
+	right: auto;
+	transform-origin: top left;
+	transform: translateX(-4px) rotate(90deg);
+}

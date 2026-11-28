@@ -124,4 +124,7 @@
     <string name="network_permissions_denied">Network Connection needs all requested permissions, including precise location. Enable them in the app permissions settings to continue.</string>
     <string name="network_radios_required">Enable Wi-Fi, Bluetooth and location services (GPS) in system settings to use Network Connection.</string>
     <string name="network_grant_permissions">Grant permissions</string>
+    <string name="transpose_down">Transpose down</string>
+    <string name="transpose_up">Transpose up</string>
+    <string name="chord_transposition">Transposition in semitones: %1$s</string>
 </resources>

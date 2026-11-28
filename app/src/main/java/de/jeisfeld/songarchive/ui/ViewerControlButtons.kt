@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -70,6 +72,7 @@ fun ViewerControlButtons(
     onDisplayLyricsPage: (String?) -> Unit,
     onClose: () -> Unit,
     onEditSong: ((Song) -> Unit)? = null,
+    beforePlayback: (@Composable () -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
@@ -108,7 +111,10 @@ fun ViewerControlButtons(
                 listOf(null as String?) + it.split('|').map { part -> part.trim() }
             } ?: emptyList()
             Column(horizontalAlignment = Alignment.End) {
-                Row {
+                val rowModifier = if (beforePlayback == null) Modifier else {
+                    Modifier.horizontalScroll(rememberScrollState(), reverseScrolling = true)
+                }
+                Row(modifier = rowModifier, verticalAlignment = Alignment.CenterVertically) {
                     if (PeerConnectionViewModel.peerConnectionMode == PeerConnectionMode.SERVER && PeerConnectionViewModel.connectedDevices > 0
                         && displayStyle == DisplayStyle.STANDARD
                     ) {
@@ -179,6 +185,8 @@ fun ViewerControlButtons(
                         PagingButtons(chunks, hasSentLyrics, currentChunk, song, onDisplayLyricsPage)
                         Spacer(modifier = Modifier.width(dimensionResource(id = R.dimen.spacing_medium)))
                     }
+
+                    beforePlayback?.invoke()
 
                     if (displayStyle == DisplayStyle.STANDARD && isInternetAvailable(context) && song?.mp3filename != null) {
                         val isCurrentSong = PlaybackViewModel.currentlyPlayingSong.collectAsState().value?.id == song.id

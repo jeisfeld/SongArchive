@@ -552,7 +552,20 @@ async function showChords(song) {
 		const viewport = renderChordSheet(sheet, {
 			importNotice: isAdminView() ? texts[userLang].chordParagraphsMissing : ""
 		});
-		body.replaceChildren(viewport);
+		let displayed = viewport;
+		const controls = createChordTransposeControls(semitones => {
+			const next = renderChordSheet(transposeChordSheet(sheet, semitones), {
+				importNotice: isAdminView() ? texts[userLang].chordParagraphsMissing : ""
+			});
+			const initialZoom = chordSheetResizeObserver.getZoom();
+			const { scrollLeft, scrollTop } = displayed;
+			chordSheetResizeObserver.disconnect();
+			displayed.replaceWith(next);
+			displayed = next;
+			chordSheetResizeObserver = fitChordSheet(popup, displayed, { initialZoom });
+			displayed.scrollTo(scrollLeft, scrollTop);
+		});
+		body.replaceChildren(viewport, controls);
 		chordSheetResizeObserver?.disconnect();
 		chordSheetResizeObserver = fitChordSheet(popup, viewport);
 		viewport.focus({ preventScroll: true });
@@ -564,6 +577,39 @@ async function showChords(song) {
 			status.textContent = texts[userLang].chordsUnavailable;
 		}
 	}
+}
+
+function createChordTransposeControls(onTranspose) {
+	const labels = texts[userLang];
+	const controls = document.createElement("div");
+	controls.className = "chord-transpose-controls";
+	controls.setAttribute("role", "group");
+	controls.setAttribute("aria-label", labels.transposition);
+
+	const value = document.createElement("output");
+	value.setAttribute("aria-label", labels.transposition);
+	value.textContent = "0";
+	let semitones = 0;
+	function button(step, label, path) {
+		const control = document.createElement("button");
+		control.type = "button";
+		control.className = "control-btn";
+		control.setAttribute("aria-label", label);
+		control.title = label;
+		control.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${path}"/></svg>`;
+		control.addEventListener("click", () => {
+			semitones = cycleChordTranspose(semitones, step);
+			onTranspose(semitones);
+			value.textContent = semitones > 0 ? `+${semitones}` : String(semitones);
+		});
+		return control;
+	}
+	controls.append(
+		button(-1, labels.transposeDown, "M5 9l7 7 7-7z"),
+		value,
+		button(1, labels.transposeUp, "M5 15l7-7 7 7z")
+	);
+	return controls;
 }
 
 function showImage(tabfilename, popupid = 'popup') {
@@ -724,6 +770,9 @@ const texts = {
 		searchBox: "Search...",
 		heilsamelieder: "Circle Songs",
 		viewChords: "View chords",
+		transposition: "Transposition in semitones",
+		transposeDown: "Transpose down",
+		transposeUp: "Transpose up",
 		chordParagraphsMissing: "This import has no paragraph markers for some additional text. Reimport the song from Word to restore the spacing.",
 		chordsLoading: "Loading chords…",
 		chordsUnavailable: "Chords are unavailable."
@@ -736,6 +785,9 @@ const texts = {
 		searchBox: "Suchen...",
 		heilsamelieder: "Heilsame Lieder",
 		viewChords: "Akkorde anzeigen",
+		transposition: "Transposition in Halbtönen",
+		transposeDown: "Tiefer transponieren",
+		transposeUp: "Höher transponieren",
 		chordParagraphsMissing: "In diesem Import fehlen Absatzmarken für Zusatztext. Importiere das Lied erneut aus Word, um die Abstände wiederherzustellen.",
 		chordsLoading: "Akkorde werden geladen …",
 		chordsUnavailable: "Akkorde sind nicht verfügbar."

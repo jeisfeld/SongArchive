@@ -124,4 +124,7 @@
     <string name="network_permissions_denied">Die Netzwerkverbindung benötigt alle angefragten Berechtigungen, einschließlich des genauen Standorts. Aktiviere sie in den App-Berechtigungseinstellungen, um fortzufahren.</string>
     <string name="network_radios_required">Schalte WLAN, Bluetooth und Standortdienste (GPS) in den Systemeinstellungen ein, um die Netzwerkverbindung zu nutzen.</string>
     <string name="network_grant_permissions">Berechtigungen erteilen</string>
+    <string name="transpose_down">Tiefer transponieren</string>
+    <string name="transpose_up">Höher transponieren</string>
+    <string name="chord_transposition">Transposition in Halbtönen: %1$s</string>
 </resources>

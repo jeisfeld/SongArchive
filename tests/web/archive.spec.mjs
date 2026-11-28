@@ -81,6 +81,7 @@ test('the chord button uses enabled text or falls back to the existing image', a
         await chords(id).click();
         const image = page.locator('#popup-image');
         await expect(image).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Transpose up' })).toHaveCount(0);
         await expect.poll(() => image.evaluate(element => element.naturalWidth)).toBeGreaterThan(0);
         await page.locator('#popup .popup-close').click();
     }
@@ -90,6 +91,66 @@ test('the chord button uses enabled text or falls back to the existing image', a
     await page.goto('/?q=Y001');
     await expect(resultIds(page)).toHaveText(['Y001']);
     await expect(chords('Y001')).toHaveCount(0);
+});
+
+test('transpose cycles and keeps chord columns aligned with every lyric line', async ({ page }) => {
+    await page.addInitScript(() => {
+        Element.prototype.requestFullscreen = () => Promise.resolve();
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.route('**/search.php?q=0012a', async route => {
+        if (route.request().method() !== 'GET') return route.continue();
+        const response = await route.fetch();
+        const songs = await response.json();
+        const sheet = JSON.parse(songs[0].chordmarkup);
+        sheet.lines = [
+            { kind: 'chords', runs: [{ text: 'F  G C' }], aside: 'F' },
+            { kind: 'chords', runs: [{ text: 'A  ' }, { text: 'B', tone: 'alternate' }, { text: ' D' }] },
+            { kind: 'lyrics', runs: [{ text: 'la la ' }, { text: 'la', underline: 'single' }] },
+            { kind: 'lyrics', runs: [{ text: 'do do do' }] },
+            { kind: 'note', runs: [{ text: 'Fmaj7/E' }], paragraphStart: true },
+            { kind: 'chords', runs: [{ text: 'Bb Fmaj7/E' }] },
+        ];
+        songs[0].chordmarkup = JSON.stringify(sheet);
+        await route.fulfill({ response, json: songs });
+    });
+    await page.goto('/?q=0012a');
+    const open = page.getByRole('button', { name: 'View chords' });
+    await open.click();
+    const up = page.getByRole('button', { name: 'Transpose up' });
+    const down = page.getByRole('button', { name: 'Transpose down' });
+    const value = page.locator('.chord-transpose-controls output');
+    const chordRows = page.locator('.chord-sheet-chords .chord-sheet-main');
+    const lyricRows = page.locator('.chord-sheet-lyrics .chord-sheet-main');
+    await expect(value).toHaveText('0');
+    await expect(page.locator('.chord-sheet-viewport')).toHaveClass(/chord-sheet-sideways/);
+    const controls = page.locator('.chord-transpose-controls');
+    await expect(controls).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    await expect(up).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    await expect(down).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    const toolbar = await controls.boundingBox();
+    expect(toolbar.x).toBeGreaterThan(346);
+    expect(toolbar.x + toolbar.width).toBeLessThanOrEqual(390);
+    await up.click();
+    await expect(value).toHaveText('+1');
+    expect(await chordRows.allTextContents()).toEqual(['F# G# C#', 'Bb C  Eb', 'B  F#maj7/F']);
+    expect(await lyricRows.allTextContents()).toEqual(['la la  la', 'do do  do']);
+    await expect(chordRows.nth(1).locator('.chord-sheet-tone-alternate')).toHaveText('C');
+    await expect(lyricRows.first().locator('span[style]')).toHaveText('la');
+    await expect(page.locator('.chord-sheet-note')).toHaveText('Fmaj7/E');
+    await expect(page.locator('.chord-sheet-aside')).toHaveText('F');
+
+    for (let step = 0; step < 6; step++) await up.click();
+    await expect(value).toHaveText('-5');
+    await down.click();
+    await expect(value).toHaveText('+6');
+    for (let step = 0; step < 6; step++) await down.click();
+    await expect(value).toHaveText('0');
+    expect(await chordRows.allTextContents()).toEqual(['F  G C', 'A  B D', 'Bb Fmaj7/E']);
+    await up.click();
+    await page.locator('#popup .popup-close').click();
+    await open.click();
+    await expect(value).toHaveText('0');
 });
 
 test('the audio player follows track controls and keeps a playing song visible during a search', async ({ page }) => {

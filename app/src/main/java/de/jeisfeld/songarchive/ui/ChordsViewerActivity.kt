@@ -24,25 +24,33 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,8 +61,17 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.times
 import androidx.lifecycle.lifecycleScope
@@ -189,6 +206,8 @@ private fun ChordsViewerScreen(
 ) {
     var showMeaningsPopup by remember { mutableStateOf(false) }
     var showButtons by remember { mutableStateOf(displayStyle == DisplayStyle.STANDARD) }
+    var semitones by rememberSaveable(song.id) { mutableIntStateOf(0) }
+    val displayedSheet = remember(sheet, semitones) { sheet?.transpose(semitones) }
     val contentInsets = if (sheet != null) Modifier.windowInsetsPadding(WindowInsets.displayCutout) else Modifier
 
     Surface(
@@ -204,8 +223,8 @@ private fun ChordsViewerScreen(
                     }
                 }
         ) {
-            if (sheet != null) {
-                ChordSheetContent(sheet, onLandscapeSheet)
+            if (displayedSheet != null) {
+                ChordSheetContent(displayedSheet, onLandscapeSheet)
             } else if (imageSource != null) {
                 ChordsImageContent(imageSource, onClose)
             }
@@ -224,6 +243,11 @@ private fun ChordsViewerScreen(
                     onShowMeaningChange = { showMeaningsPopup = it },
                     onDisplayLyricsPage = { },
                     onClose = onClose,
+                    beforePlayback = if (sheet != null) {
+                        { ChordTransposeControls(semitones) { semitones = cycleChordTranspose(semitones, it) } }
+                    } else {
+                        null
+                    },
                 )
             }
             if (showMeaningsPopup) {
@@ -271,6 +295,46 @@ private fun ChordsViewerScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChordTransposeControls(semitones: Int, onStep: (Int) -> Unit) {
+    fun formatAmount(value: Int) = if (value > 0) "+$value" else value.toString()
+    val amount = formatAmount(semitones)
+    val description = stringResource(R.string.chord_transposition, amount)
+    val labelStyle = LocalTextStyle.current
+    val measurer = rememberTextMeasurer()
+    val maxLabelWidth = remember(measurer, labelStyle) {
+        (-5..6).maxOf { measurer.measure(formatAmount(it), style = labelStyle, maxLines = 1).size.width }
+    }
+    val labelWidth = with(LocalDensity.current) { maxLabelWidth.toDp() }
+    val arrowArea = Modifier.fillMaxSize().padding(horizontal = 2.dp)
+    Row(
+        modifier = Modifier.background(Color.White.copy(alpha = 0.85f), RoundedCornerShape(50)),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconButton(onClick = { onStep(-1) }, modifier = Modifier.size(dimensionResource(R.dimen.icon_size_large))) {
+            Box(arrowArea, contentAlignment = Alignment.CenterEnd) {
+                Icon(painterResource(R.drawable.ic_transpose_down), stringResource(R.string.transpose_down), tint = Color.Black)
+            }
+        }
+        Text(
+            amount,
+            modifier = Modifier.widthIn(min = labelWidth).semantics {
+                contentDescription = description
+                liveRegion = LiveRegionMode.Polite
+            },
+            style = labelStyle,
+            maxLines = 1,
+            textAlign = TextAlign.Center,
+            color = Color.Black
+        )
+        IconButton(onClick = { onStep(1) }, modifier = Modifier.size(dimensionResource(R.dimen.icon_size_large))) {
+            Box(arrowArea, contentAlignment = Alignment.CenterStart) {
+                Icon(painterResource(R.drawable.ic_transpose_up), stringResource(R.string.transpose_up), tint = Color.Black)
             }
         }
     }

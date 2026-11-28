@@ -102,6 +102,19 @@ for `0159` and `0187`. The second `0484` arrangement has no assigned ID and
 when arrangements are added or reordered. A mismatch in the number of mapped
 arrangements stops the export.
 
+## Transpose a chord sheet
+
+Use the down and up arrows in the text chord viewer to move by one semitone.
+The setting cycles between `-5` and `+6` and starts at `0` each time you open
+a song. At `0`, the viewer uses the original chord spellings. Transposed
+chords use `C#`, `Eb`, `F#`, `G#` and `Bb` for accidentals, including
+slash-chord bass notes. The viewer treats both `B` and `H` as B natural.
+
+The viewer adjusts the spacing between chord symbols to keep them aligned with
+the lyrics. Where a wider symbol needs more room, it shifts the following chord
+and inserts the same extra space in the corresponding lyric lines. Transposition
+applies to the displayed sheet. Audio plays in its recorded key.
+
 ## Release the public website and Android app
 
 Deploy the updated `web/` files together so the public viewer and editor can
