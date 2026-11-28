@@ -1,7 +1,7 @@
 # Android 17 (API 37)
 
-Both application modules compile against and target API 37. The existing AGP and
-Gradle versions support this SDK; no build-tool migration is required.
+Both application modules target API 37. The main app compiles against API 37.1
+for Compose Foundation and UI, and the companion compiles against API 37.0.
 
 ## Network Connection
 

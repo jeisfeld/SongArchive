@@ -27,13 +27,14 @@ val basicAuthPassword = authProperties.getProperty("basicAuthPassword", "")
 android {
     namespace = "de.jeisfeld.songarchive"
     compileSdk = 37
+    compileSdkMinor = 1
 
     defaultConfig {
         applicationId = "de.jeisfeld.songarchive"
         minSdk = 26
         targetSdk = 37
-        versionCode = 26
-        versionName = "1.3.1"
+        versionCode = 27
+        versionName = "1.3.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         val escapedApiKey = firebaseCloudVisionApiKey

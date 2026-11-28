@@ -13,7 +13,7 @@ Circle Song Archive collects songs for singing circles. The website lets visitor
 
 ## Run locally
 
-For Android, open the repository root in Android Studio or use the checked-in Gradle wrapper with JDK 17 or newer and Android SDK API 37. Both APKs target API 37 and support Android API 26 or newer.
+For Android, open the repository root in Android Studio or use the checked-in Gradle wrapper with JDK 17 or newer. Install Android SDK Platform 37.1 for the main app and 37.0 for the companion. Both APKs target API 37 and support Android API 26 or newer.
 
 ```sh
 ./gradlew :app:assembleDebug :songarchivexplugin:assembleDebug
