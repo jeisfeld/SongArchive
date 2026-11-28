@@ -15,11 +15,24 @@ class ChordTransposeTest {
         val sheet = sheet(line("chords", "Bb Fmaj7/E [Gb] E♭m7/B♭ G6/9 (Original: Am-F-C-G)"))
 
         assertEquals(
-            "B  F#maj7/F [G]  Em7/B   G#6/9 (Original: Bbm-F#-C#-G#)",
+            "B  F#maj7/F [G]  Em7/B   G#6/9 (Original: A#m-F#-C#-G#)",
             sheet.transpose(1).lines.single().text.text
         )
         assertSame(sheet, sheet.transpose(0))
         assertEquals("Bb", sheet(line("chords", "B")).transpose(-1).lines.single().text.text)
+    }
+
+    @Test
+    fun choosesOneSpellingAcrossTheSheetAndUsesSharpsForATie() {
+        val sharpMajority = sheet(line("chords", "C D F")).transpose(1)
+        assertEquals("C# D# F#", sharpMajority.lines.single().text.text)
+
+        val flatMajority = sheet(line("chords", "A C"), line("lyrics", "la"), line("chords", "D")).transpose(1)
+        assertEquals(listOf("Bb Db", "la", "Eb"), flatMajority.lines.map { it.text.text })
+
+        val tie = sheet(line("chords", "Fmaj7b5/D"), line("note", "Bb Bb")).transpose(1)
+        assertEquals("F#maj7b5/D#", tie.lines.first().text.text)
+        assertEquals("Bb Bb", tie.lines.last().text.text)
     }
 
     @Test
@@ -36,7 +49,7 @@ class ChordTransposeTest {
             line("lyrics", "do do do"), note, pitch
         ).transpose(1).lines
 
-        assertEquals(listOf("F# G# C#", "Bb C  Eb", "la la  la", "do do  do", "Fmaj7/E", "F C"),
+        assertEquals(listOf("F# G# C#", "A# C  D#", "la la  la", "do do  do", "Fmaj7/E", "F C"),
             result.map { it.text.text })
         val underline = result[2].text.spanStyles.single()
         assertEquals(7, underline.start)

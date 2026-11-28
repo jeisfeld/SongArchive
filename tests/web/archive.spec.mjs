@@ -133,7 +133,7 @@ test('transpose cycles and keeps chord columns aligned with every lyric line', a
     expect(toolbar.x + toolbar.width).toBeLessThanOrEqual(390);
     await up.click();
     await expect(value).toHaveText('+1');
-    expect(await chordRows.allTextContents()).toEqual(['F# G# C#', 'Bb C  Eb', 'B  F#maj7/F']);
+    expect(await chordRows.allTextContents()).toEqual(['F# G# C#', 'A# C  D#', 'B  F#maj7/F']);
     expect(await lyricRows.allTextContents()).toEqual(['la la  la', 'do do  do']);
     await expect(chordRows.nth(1).locator('.chord-sheet-tone-alternate')).toHaveText('C');
     await expect(lyricRows.first().locator('span[style]')).toHaveText('la');
@@ -151,6 +151,34 @@ test('transpose cycles and keeps chord columns aligned with every lyric line', a
     await page.locator('#popup .popup-close').click();
     await open.click();
     await expect(value).toHaveText('0');
+});
+
+test('transposition chooses one accidental spelling for the entire sheet', async ({ page }) => {
+    let chords;
+    await page.route('**/search.php?q=0012a', async route => {
+        if (route.request().method() !== 'GET') return route.continue();
+        const response = await route.fetch();
+        const songs = await response.json();
+        const sheet = JSON.parse(songs[0].chordmarkup);
+        sheet.lines = chords.flatMap(text => [
+            { kind: 'chords', runs: [{ text }] },
+            { kind: 'lyrics', runs: [{ text: 'la' }] },
+        ]);
+        songs[0].chordmarkup = JSON.stringify(sheet);
+        await route.fulfill({ response, json: songs });
+    });
+    await page.goto('/?q=0012a');
+    for (const [source, expected] of [
+        [['C D F'], ['C# D# F#']],
+        [['A C', 'D'], ['Bb Db', 'Eb']],
+        [['Fmaj7b5/D'], ['F#maj7b5/D#']],
+    ]) {
+        chords = source;
+        await page.getByRole('button', { name: 'View chords' }).click();
+        await page.getByRole('button', { name: 'Transpose up' }).click();
+        await expect(page.locator('.chord-sheet-chords .chord-sheet-main')).toHaveText(expected);
+        await page.locator('#popup .popup-close').click();
+    }
 });
 
 test('the audio player follows track controls and keeps a playing song visible during a search', async ({ page }) => {

@@ -4,6 +4,8 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.buildAnnotatedString
 
 private val chordNames = listOf("C", "C#", "D", "Eb", "E", "F", "F#", "G", "G#", "A", "Bb", "B")
+private val sharpSpellings = mapOf("Eb" to "D#", "Bb" to "A#")
+private val flatSpellings = mapOf("C#" to "Db", "F#" to "Gb", "G#" to "Ab")
 private val chordRootPitches = mapOf('C' to 0, 'D' to 2, 'E' to 4, 'F' to 5, 'G' to 7, 'A' to 9, 'B' to 11, 'H' to 11)
 private val chordRootPattern = Regex(
     """(^|[\[(/:.,…→–-])([A-H])([#b♯♭]?)(?=(?:maj|min|sus|add|dim|aug|omit|no|[mM°ºøØΔ∆0-9+#b♯♭])*(?:$|[\[\]()/,:.…→–-]))"""
@@ -18,6 +20,17 @@ internal fun cycleChordTranspose(value: Int, step: Int): Int = when (val next = 
 
 internal fun ChordSheet.transpose(semitones: Int): ChordSheet {
     if (semitones == 0) return this
+    val accidentalBalance = lines.asSequence().filter { it.kind == "chords" }
+        .flatMap { chordTokens.findAll(it.text.text) }
+        .flatMap { chordRootPattern.findAll(it.value) }
+        .fold(0) { balance, root ->
+            when (root.transposedChordName(semitones)) {
+                in flatSpellings -> balance + 1
+                in sharpSpellings -> balance - 1
+                else -> balance
+            }
+        }
+    val spellings = if (accidentalBalance >= 0) sharpSpellings else flatSpellings
     val transposedLines = lines.toMutableList()
     var start = 0
     while (start < lines.size) {
@@ -31,15 +44,8 @@ internal fun ChordSheet.transpose(semitones: Int): ChordSheet {
             chordTokens.findAll(line.text.text).map { match ->
                 val edits = chordRootPattern.findAll(match.value).map { root ->
                     val from = match.range.first + root.range.first + root.groupValues[1].length
-                    val note = root.groupValues[2].single()
-                    val accidental = root.groupValues[3]
-                    val offset = when (accidental) {
-                        "#", "♯" -> 1
-                        "b", "♭" -> -1
-                        else -> 0
-                    }
-                    val pitch = chordRootPitches.getValue(note) + offset + semitones
-                    ChordTextEdit(from, from + 1 + accidental.length, chordNames[Math.floorMod(pitch, 12)])
+                    val name = root.transposedChordName(semitones)
+                    ChordTextEdit(from, from + 1 + root.groupValues[3].length, spellings[name] ?: name)
                 }.toList()
                 ChordToken(match.range.first, match.range.last + 1, edits)
             }.toList()
@@ -57,6 +63,16 @@ internal fun ChordSheet.transpose(semitones: Int): ChordSheet {
         start = end
     }
     return copy(lines = transposedLines)
+}
+
+private fun MatchResult.transposedChordName(semitones: Int): String {
+    val offset = when (groupValues[3]) {
+        "#", "♯" -> 1
+        "b", "♭" -> -1
+        else -> 0
+    }
+    val pitch = chordRootPitches.getValue(groupValues[2].single()) + offset + semitones
+    return chordNames[Math.floorMod(pitch, 12)]
 }
 
 private data class ChordTextEdit(val start: Int, val end: Int, val text: String)

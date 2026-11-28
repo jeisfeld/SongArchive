@@ -1,4 +1,6 @@
 const chordNames = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "G#", "A", "Bb", "B"];
+const sharpChordSpellings = { Eb: "D#", Bb: "A#" };
+const flatChordSpellings = { "C#": "Db", "F#": "Gb", "G#": "Ab" };
 const chordRootPitches = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11, H: 11 };
 const chordRootPattern = /(^|[\[(/:.,…→–-])([A-H])([#b♯♭]?)(?=(?:maj|min|sus|add|dim|aug|omit|no|[mM°ºøØΔ∆0-9+#b♯♭])*($|[\[\]()/,:.…→–-]))/gu;
 
@@ -9,6 +11,19 @@ function cycleChordTranspose(value, step) {
 
 function transposeChordSheet(sheet, semitones) {
 	if (semitones === 0) return sheet;
+	let accidentalBalance = 0;
+	for (const line of sheet.lines) {
+		if (line.kind !== "chords") continue;
+		const text = line.runs.map(run => run.text).join("");
+		for (const token of text.matchAll(/\S+/gu)) {
+			for (const root of token[0].matchAll(chordRootPattern)) {
+				const name = transposedChordName(root, semitones);
+				if (name in flatChordSpellings) accidentalBalance++;
+				if (name in sharpChordSpellings) accidentalBalance--;
+			}
+		}
+	}
+	const spellings = accidentalBalance >= 0 ? sharpChordSpellings : flatChordSpellings;
 	const lines = sheet.lines.slice();
 	for (let start = 0; start < lines.length;) {
 		if (lines[start].kind !== "chords") {
@@ -23,10 +38,8 @@ function transposeChordSheet(sheet, semitones) {
 			const tokens = Array.from(text.matchAll(/\S+/gu), match => {
 				const edits = Array.from(match[0].matchAll(chordRootPattern), root => {
 					const from = match.index + root.index + root[1].length;
-					const accidental = root[3];
-					const offset = !accidental ? 0 : accidental === "#" || accidental === "♯" ? 1 : -1;
-					const pitch = chordRootPitches[root[2]] + offset + semitones;
-					return { start: from, end: from + 1 + accidental.length, text: chordNames[(pitch + 12) % 12] };
+					const name = transposedChordName(root, semitones);
+					return { start: from, end: from + 1 + root[3].length, text: spellings[name] ?? name };
 				});
 				return {
 					start: match.index,
@@ -92,6 +105,13 @@ function transposeChordSheet(sheet, semitones) {
 		start = end;
 	}
 	return { ...sheet, lines };
+}
+
+function transposedChordName(root, semitones) {
+	const accidental = root[3];
+	const offset = !accidental ? 0 : accidental === "#" || accidental === "♯" ? 1 : -1;
+	const pitch = chordRootPitches[root[2]] + offset + semitones;
+	return chordNames[(pitch + 12) % 12];
 }
 
 function editChordRuns(runs, edits) {

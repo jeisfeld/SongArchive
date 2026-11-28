@@ -106,9 +106,12 @@ arrangements stops the export.
 
 Use the down and up arrows in the text chord viewer to move by one semitone.
 The setting cycles between `-5` and `+6` and starts at `0` each time you open
-a song. At `0`, the viewer uses the original chord spellings. Transposed
-chords use `C#`, `Eb`, `F#`, `G#` and `Bb` for accidentals, including
-slash-chord bass notes. The viewer treats both `B` and `H` as B natural.
+a song. At `0`, the viewer uses the original chord spellings. At other settings,
+it counts sharps and flats from the initial spellings `C#`, `Eb`, `F#`, `G#`
+and `Bb`, including slash-chord bass notes. The entire sheet uses whichever
+spelling occurs more often, with sharps winning ties. Accidentals in chord
+qualities such as `b5` keep their meaning and spelling. The viewer treats both
+`B` and `H` as B natural.
 
 The viewer adjusts the spacing between chord symbols to keep them aligned with
 the lyrics. Where a wider symbol needs more room, it shifts the following chord
