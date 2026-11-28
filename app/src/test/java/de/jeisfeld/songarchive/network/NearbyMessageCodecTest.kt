@@ -1,10 +1,37 @@
 package de.jeisfeld.songarchive.network
 
 import com.google.gson.JsonParser
+import com.google.android.gms.nearby.connection.ConnectionsClient
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class NearbyMessageCodecTest {
+    @Test
+    fun chordMarkupIsAnOptionalStringOnExistingSongCommands() {
+        val markup = """{"title":"Grüße","lines":[]}"""
+        for (command in listOf(NetworkCommand.DISPLAY_SONG, NetworkCommand.DISPLAY_CHORDS)) {
+            val params = NearbyMessageCodec.displayParams(
+                DisplayStyle.REMOTE_DEFAULT, "0012a", "First line", "Chorus", markup
+            )
+            val message = NearbyMessageCodec.decode(NearbyMessageCodec.encodePayload(command, params)!!.decodeToString())
+            assertEquals(command.name, message.command)
+            assertEquals(
+                mapOf("songId" to "0012a", "style" to "REMOTE_DEFAULT", "lyrics" to "First line", "lyricsShort" to "Chorus"),
+                message.params!! - "chordmarkup"
+            )
+            assertEquals(markup, message.params["chordmarkup"])
+        }
+    }
+
+    @Test
+    fun oversizedUtf8MarkupLeavesTheOriginalSongPayload() {
+        val legacy = NearbyMessageCodec.displayParams(DisplayStyle.REMOTE_DEFAULT, "0012a", lyrics = "Chorus")
+        val oversized = legacy + ("chordmarkup" to "ü".repeat(ConnectionsClient.MAX_BYTES_DATA_SIZE / 2))
+        val payload = NearbyMessageCodec.encodePayload(NetworkCommand.DISPLAY_SONG, oversized)!!
+
+        assertEquals(NearbyMessageCodec.encode(NetworkCommand.DISPLAY_SONG, legacy), payload.decodeToString())
+    }
+
     @Test
     fun songAndChordMessagesCarryTheExactSongIdAndStyle() {
         assertJson(

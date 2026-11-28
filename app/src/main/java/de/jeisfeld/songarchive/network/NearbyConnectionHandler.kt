@@ -73,10 +73,14 @@ class NearbyConnectionHandler(private val context: Context) : PeerConnectionHand
     }
 
     fun sendCommandToClient(endpointId: String, command: NetworkCommand, params: Map<String, String?> = emptyMap()) {
-        val json = NearbyMessageCodec.encode(command, params)
-        val payload = Payload.fromBytes(json.toByteArray(StandardCharsets.UTF_8))
+        val bytes = NearbyMessageCodec.encodePayload(command, params)
+        if (bytes == null) {
+            Log.w(TAG, "Nearby payload exceeded the byte limit for $command")
+            return
+        }
+        val payload = Payload.fromBytes(bytes)
         connectionsClient.sendPayload(endpointId, payload)
-        Log.d(TAG, "Sent JSON message to $endpointId: $json")
+        Log.d(TAG, "Sent $command to $endpointId (${bytes.size} bytes)")
     }
 
     fun triggerClientDisconnect(endpointId: String) {
@@ -178,8 +182,8 @@ class NearbyConnectionHandler(private val context: Context) : PeerConnectionHand
         override fun onPayloadReceived(endpointId: String, payload: Payload) {
             payload.asBytes()?.let {
                 val json = String(it, StandardCharsets.UTF_8)
-                Log.d(TAG, "Processing payload " + json)
                 val message = NearbyMessageCodec.decode(json)
+                Log.d(TAG, "Processing ${message.command} (${it.size} bytes)")
                 processCommand(message)
             }
         }
@@ -210,6 +214,9 @@ class NearbyConnectionHandler(private val context: Context) : PeerConnectionHand
                     if (songId.isNotEmpty()) putExtra("SONG_ID", songId)
                     if (lyrics.isNotEmpty()) putExtra("LYRICS", lyrics)
                     if (lyricsShort.isNotEmpty()) putExtra("LYRICS_SHORT", lyricsShort)
+                    if (PeerConnectionViewModel.clientMode == ClientMode.CHORDS && songId.isNotEmpty()) {
+                        putExtra(EXTRA_CHORD_MARKUP, message.params[NearbyMessageCodec.CHORD_MARKUP])
+                    }
                     addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
 

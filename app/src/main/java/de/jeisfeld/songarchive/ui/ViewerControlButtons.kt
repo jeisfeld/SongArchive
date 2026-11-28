@@ -53,6 +53,7 @@ import de.jeisfeld.songarchive.db.FavoriteListViewModel
 import de.jeisfeld.songarchive.db.Meaning
 import de.jeisfeld.songarchive.db.Song
 import de.jeisfeld.songarchive.network.DisplayStyle
+import de.jeisfeld.songarchive.network.EXTRA_CHORD_MARKUP
 import de.jeisfeld.songarchive.network.PeerConnectionAction
 import de.jeisfeld.songarchive.network.PeerConnectionMode
 import de.jeisfeld.songarchive.network.PeerConnectionService
@@ -143,6 +144,7 @@ fun ViewerControlButtons(
                                                         )
                                                         putExtra("LYRICS", song.lyrics)
                                                         putExtra("LYRICS_SHORT", song.lyricsShort)
+                                                        putExtra(EXTRA_CHORD_MARKUP, song.chordmarkup)
                                                     } else {
                                                         setAction(PeerConnectionAction.DISPLAY_LYRICS.toString())
                                                         putExtra("ACTION", PeerConnectionAction.DISPLAY_LYRICS)
@@ -160,6 +162,7 @@ fun ViewerControlButtons(
                                                     setAction(PeerConnectionAction.DISPLAY_CHORDS.toString())
                                                     putExtra("ACTION", PeerConnectionAction.DISPLAY_CHORDS)
                                                     putExtra("SONG_ID", song.id)
+                                                    putExtra(EXTRA_CHORD_MARKUP, song.chordmarkup)
                                                     putExtra("STYLE", DisplayStyle.REMOTE_DEFAULT)
                                                 }
                                                 context.startService(serviceIntent)

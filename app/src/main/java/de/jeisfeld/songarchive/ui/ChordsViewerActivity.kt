@@ -80,6 +80,7 @@ import de.jeisfeld.songarchive.db.AppDatabase
 import de.jeisfeld.songarchive.db.Meaning
 import de.jeisfeld.songarchive.db.Song
 import de.jeisfeld.songarchive.network.DisplayStyle
+import de.jeisfeld.songarchive.network.EXTRA_CHORD_MARKUP
 import de.jeisfeld.songarchive.network.PeerConnectionViewModel
 import de.jeisfeld.songarchive.ui.theme.AppTheme
 import de.jeisfeld.songarchive.util.LocalTabUtils
@@ -125,7 +126,7 @@ class ChordsViewerActivity : AppCompatActivity() {
             }
         }
 
-        // Remote chord requests supply a song ID instead of a full song.
+        // Keep local song metadata available when opening a sheet received over Nearby.
         @Suppress("DEPRECATION")
         val song: Song? = intent.getParcelableExtra("SONG")
         val songId: String? = intent.getStringExtra("SONG_ID")
@@ -141,13 +142,8 @@ class ChordsViewerActivity : AppCompatActivity() {
     }
 
     private fun updateUI(context: Context, song: Song?, displayStyle: DisplayStyle) {
-        if (song == null) {
-            finish()
-            return
-        }
-
-        val imageSource = findChordsImage(context, song.tabfilename)
-        val sheet = if (imageSource is ChordsImageSource.ContentUri) null else ChordSheet.parse(song.chordmarkup)
+        val imageSource = findChordsImage(context, song?.tabfilename)
+        val sheet = resolveChordSheet(intent.getStringExtra(EXTRA_CHORD_MARKUP), song?.chordmarkup, imageSource)
         if (sheet == null && imageSource == null) {
             finish()
             return
@@ -185,6 +181,10 @@ internal sealed class ChordsImageSource {
     data class ContentUri(val uriString: String) : ChordsImageSource()
 }
 
+internal fun resolveChordSheet(receivedMarkup: String?, localMarkup: String?, imageSource: ChordsImageSource?): ChordSheet? =
+    ChordSheet.parse(receivedMarkup)
+        ?: if (imageSource is ChordsImageSource.ContentUri) null else ChordSheet.parse(localMarkup)
+
 internal fun findChordsImage(context: Context, tabFilename: String?): ChordsImageSource? {
     val filename = tabFilename?.takeIf { it.isNotBlank() } ?: return null
     if (LocalTabUtils.isLocalTab(filename)) {
@@ -196,7 +196,7 @@ internal fun findChordsImage(context: Context, tabFilename: String?): ChordsImag
 
 @Composable
 private fun ChordsViewerScreen(
-    song: Song,
+    song: Song?,
     sheet: ChordSheet?,
     imageSource: ChordsImageSource?,
     displayStyle: DisplayStyle,
@@ -206,7 +206,7 @@ private fun ChordsViewerScreen(
 ) {
     var showMeaningsPopup by remember { mutableStateOf(false) }
     var showButtons by remember { mutableStateOf(displayStyle == DisplayStyle.STANDARD) }
-    var semitones by rememberSaveable(song.id) { mutableIntStateOf(0) }
+    var semitones by rememberSaveable(song?.id) { mutableIntStateOf(0) }
     val displayedSheet = remember(sheet, semitones) { sheet?.transpose(semitones) }
     val contentInsets = if (sheet != null) Modifier.windowInsetsPadding(WindowInsets.displayCutout) else Modifier
 

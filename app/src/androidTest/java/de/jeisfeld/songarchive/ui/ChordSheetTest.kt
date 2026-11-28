@@ -14,6 +14,19 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class ChordSheetTest {
     @Test
+    fun receivedSheetWinsOverLocalMarkupAndWorksWithoutACatalogEntry() {
+        val local = """{"version":1,"title":"Local","details":[],"lines":[{"kind":"chords","runs":[{"text":"Am"}]}]}"""
+        val received = local.replace("Local", "Received").replace("Am", "D")
+        val image = ChordsImageSource.ContentUri("content://fixture/chords")
+
+        assertEquals("Received", resolveChordSheet(received, local, image)?.title?.text)
+        assertEquals("D", resolveChordSheet(received, null, null)?.lines?.single()?.text?.text)
+        assertEquals("Local", resolveChordSheet(null, local, null)?.title?.text)
+        assertEquals("Local", resolveChordSheet("invalid", local, null)?.title?.text)
+        assertNull(resolveChordSheet(null, local, image))
+    }
+
+    @Test
     fun phonesUseSmallerMarginsThanTablets() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         fun verifyMargins(smallestWidth: Int, side: Float, bottom: Float) {

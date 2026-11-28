@@ -34,6 +34,6 @@ Android source paths in the table are relative to `app/src/main/java/de/jeisfeld
 
 ## Nearby message format
 
-Connected devices exchange UTF-8 JSON with a `command` string and a `params` object. Parameter values are strings and the sender omits null values. Song display commands can carry a `songId`, a `style`, and optional `lyrics` and `lyricsShort` strings. Chord display sends the song ID and style so the receiver can load its own chord sheet. A blank display uses `DISPLAY_TEXT` with style `REMOTE_BLACK`.
+Connected devices exchange UTF-8 JSON with a `command` string and a `params` object. Parameter values are strings and the sender omits null values. Song display commands can carry a `songId`, a `style`, and optional `lyrics` and `lyricsShort` strings. `DISPLAY_SONG` and `DISPLAY_CHORDS` can also carry a `chordmarkup` string. Older receivers read the existing fields and use their local chord sheets. Updated chord receivers prefer valid, enabled received markup, even for a song missing from their catalog. They use the local sheet or image if received markup is missing, invalid, or disabled. The sender omits the optional markup if the encoded message would exceed Nearby’s byte limit. A blank display uses `DISPLAY_TEXT` with style `REMOTE_BLACK`.
 
 A favorite-list message includes `name`, comma-separated `songIds`, and a string `sorted` flag. When present, `entries` is a JSON array encoded as a string and can carry positions and custom titles. The recipient also accepts older messages that omit `entries` and `sorted`.
