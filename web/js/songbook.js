@@ -628,9 +628,11 @@ function createChordTransposeControls(onTranspose) {
 		return control;
 	}
 	controls.append(
+		button(-7, labels.transposeFifthDown, "M5 6l2-2 5 5 5-5 2 2-7 7z M5 13l2-2 5 5 5-5 2 2-7 7z"),
 		button(-1, labels.transposeDown, "M5 9l7 7 7-7z"),
 		value,
-		button(1, labels.transposeUp, "M5 15l7-7 7 7z")
+		button(1, labels.transposeUp, "M5 15l7-7 7 7z"),
+		button(7, labels.transposeFifthUp, "M5 18l2 2 5-5 5 5 2-2-7-7z M5 11l2 2 5-5 5 5 2-2-7-7z")
 	);
 	return controls;
 }
@@ -788,6 +790,8 @@ const texts = {
 		transposition: "Transposition in semitones",
 		transposeDown: "Transpose down",
 		transposeUp: "Transpose up",
+		transposeFifthDown: "Transpose down a fifth (7 semitones)",
+		transposeFifthUp: "Transpose up a fifth (7 semitones)",
 		chordParagraphsMissing: "This import has no paragraph markers for some additional text. Reimport the song from Word to restore the spacing.",
 		chordsLoading: "Loading chords…",
 		chordsUnavailable: "Chords are unavailable."
@@ -803,6 +807,8 @@ const texts = {
 		transposition: "Transposition in Halbtönen",
 		transposeDown: "Tiefer transponieren",
 		transposeUp: "Höher transponieren",
+		transposeFifthDown: "Um eine Quinte tiefer transponieren (7 Halbtöne)",
+		transposeFifthUp: "Um eine Quinte höher transponieren (7 Halbtöne)",
 		chordParagraphsMissing: "In diesem Import fehlen Absatzmarken für Zusatztext. Importiere das Lied erneut aus Word, um die Abstände wiederherzustellen.",
 		chordsLoading: "Akkorde werden geladen …",
 		chordsUnavailable: "Akkorde sind nicht verfügbar."

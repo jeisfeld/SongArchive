@@ -72,6 +72,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.times
 import androidx.lifecycle.lifecycleScope
@@ -311,16 +312,26 @@ private fun ChordTransposeControls(semitones: Int, onStep: (Int) -> Unit) {
         (-5..6).maxOf { measurer.measure(formatAmount(it), style = labelStyle, maxLines = 1).size.width }
     }
     val labelWidth = with(LocalDensity.current) { maxLabelWidth.toDp() }
-    val arrowArea = Modifier.fillMaxSize().padding(horizontal = 2.dp)
+    val arrowInset = dimensionResource(R.dimen.chord_transpose_arrow_inset)
+    val arrowArea = Modifier.fillMaxSize().padding(horizontal = arrowInset)
+    val buttonHeight = dimensionResource(R.dimen.icon_size_large)
+    val semitoneButtonWidth = dimensionResource(R.dimen.chord_transpose_semitone_button_width)
+
+    @Composable
+    fun StepButton(step: Int, icon: Int, label: Int, alignment: Alignment, width: Dp = buttonHeight) {
+        IconButton(onClick = { onStep(step) }, modifier = Modifier.size(width, buttonHeight)) {
+            Box(arrowArea, contentAlignment = alignment) {
+                Icon(painterResource(icon), stringResource(label), tint = Color.Black)
+            }
+        }
+    }
+
     Row(
         modifier = Modifier.background(Color.White.copy(alpha = 0.85f), RoundedCornerShape(50)),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        IconButton(onClick = { onStep(-1) }, modifier = Modifier.size(dimensionResource(R.dimen.icon_size_large))) {
-            Box(arrowArea, contentAlignment = Alignment.CenterEnd) {
-                Icon(painterResource(R.drawable.ic_transpose_down), stringResource(R.string.transpose_down), tint = Color.Black)
-            }
-        }
+        StepButton(-7, R.drawable.ic_transpose_fifth_down, R.string.transpose_fifth_down, Alignment.CenterEnd)
+        StepButton(-1, R.drawable.ic_transpose_down, R.string.transpose_down, Alignment.CenterStart, semitoneButtonWidth)
         Text(
             amount,
             modifier = Modifier.widthIn(min = labelWidth).semantics {
@@ -332,11 +343,8 @@ private fun ChordTransposeControls(semitones: Int, onStep: (Int) -> Unit) {
             textAlign = TextAlign.Center,
             color = Color.Black
         )
-        IconButton(onClick = { onStep(1) }, modifier = Modifier.size(dimensionResource(R.dimen.icon_size_large))) {
-            Box(arrowArea, contentAlignment = Alignment.CenterStart) {
-                Icon(painterResource(R.drawable.ic_transpose_up), stringResource(R.string.transpose_up), tint = Color.Black)
-            }
-        }
+        StepButton(1, R.drawable.ic_transpose_up, R.string.transpose_up, Alignment.CenterEnd, semitoneButtonWidth)
+        StepButton(7, R.drawable.ic_transpose_fifth_up, R.string.transpose_fifth_up, Alignment.CenterStart)
     }
 }
 

@@ -230,7 +230,8 @@ test('the chord button uses enabled text or falls back to the existing image', a
         await chords(id).click();
         const image = page.locator('#popup-image');
         await expect(image).toBeVisible();
-        await expect(page.getByRole('button', { name: 'Transpose up' })).toHaveCount(0);
+        await expect(page.getByRole('button', { name: 'Transpose up', exact: true })).toHaveCount(0);
+        await expect(page.getByRole('button', { name: /a fifth/ })).toHaveCount(0);
         await expect.poll(() => image.evaluate(element => element.naturalWidth)).toBeGreaterThan(0);
         await page.locator('#popup .popup-close').click();
     }
@@ -266,8 +267,10 @@ test('transpose cycles and keeps chord columns aligned with every lyric line', a
     await page.goto('/?q=0012a');
     const open = page.getByRole('button', { name: 'View chords' });
     await open.click();
-    const up = page.getByRole('button', { name: 'Transpose up' });
-    const down = page.getByRole('button', { name: 'Transpose down' });
+    const up = page.getByRole('button', { name: 'Transpose up', exact: true });
+    const down = page.getByRole('button', { name: 'Transpose down', exact: true });
+    const fifthUp = page.getByRole('button', { name: 'Transpose up a fifth (7 semitones)' });
+    const fifthDown = page.getByRole('button', { name: 'Transpose down a fifth (7 semitones)' });
     const value = page.locator('.chord-transpose-controls output');
     const chordRows = page.locator('.chord-sheet-chords .chord-sheet-main');
     const lyricRows = page.locator('.chord-sheet-lyrics .chord-sheet-main');
@@ -295,8 +298,26 @@ test('transpose cycles and keeps chord columns aligned with every lyric line', a
     await expect(value).toHaveText('+6');
     for (let step = 0; step < 6; step++) await down.click();
     await expect(value).toHaveText('0');
-    expect(await chordRows.allTextContents()).toEqual(['F  G C', 'A  B D', 'Bb Fmaj7/E']);
+    const originalChords = ['F  G C', 'A  B D', 'Bb Fmaj7/E'];
+    expect(await chordRows.allTextContents()).toEqual(originalChords);
+
+    await fifthUp.click();
+    await expect(value).toHaveText('-5');
+    await expect(chordRows.first()).toHaveText('C D G');
+    await expect(chordRows.last()).toHaveText('F Cmaj7/B');
+    await fifthUp.click();
+    await expect(value).toHaveText('+2');
+    await fifthDown.click();
+    await expect(value).toHaveText('-5');
+    await fifthDown.click();
+    await expect(value).toHaveText('0');
+    expect(await chordRows.allTextContents()).toEqual(originalChords);
+    await fifthDown.click();
+    await expect(value).toHaveText('+5');
     await up.click();
+    await expect(value).toHaveText('+6');
+    await fifthUp.click();
+    await expect(value).toHaveText('+1');
     await page.locator('#popup .popup-close').click();
     await open.click();
     await expect(value).toHaveText('0');
@@ -324,7 +345,7 @@ test('transposition chooses one accidental spelling for the entire sheet', async
     ]) {
         chords = source;
         await page.getByRole('button', { name: 'View chords' }).click();
-        await page.getByRole('button', { name: 'Transpose up' }).click();
+        await page.getByRole('button', { name: 'Transpose up', exact: true }).click();
         await expect(page.locator('.chord-sheet-chords .chord-sheet-main')).toHaveText(expected);
         await page.locator('#popup .popup-close').click();
     }

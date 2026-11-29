@@ -5,8 +5,8 @@ const chordRootPitches = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11, H: 11 };
 const chordRootPattern = /(^|[\[(/:.,…→–-])([A-H])([#b♯♭]?)(?=(?:maj|min|sus|add|dim|aug|omit|no|[mM°ºøØΔ∆0-9+#b♯♭])*($|[\[\]()/,:.…→–-]))/gu;
 
 function cycleChordTranspose(value, step) {
-	const next = value + step;
-	return next > 6 ? -5 : next < -5 ? 6 : next;
+	const offset = value + step + 5;
+	return ((offset % 12) + 12) % 12 - 5;
 }
 
 function transposeChordSheet(sheet, semitones) {

@@ -126,5 +126,7 @@
     <string name="network_grant_permissions">Grant permissions</string>
     <string name="transpose_down">Transpose down</string>
     <string name="transpose_up">Transpose up</string>
+    <string name="transpose_fifth_down">Transpose down a fifth (7 semitones)</string>
+    <string name="transpose_fifth_up">Transpose up a fifth (7 semitones)</string>
     <string name="chord_transposition">Transposition in semitones: %1$s</string>
 </resources>

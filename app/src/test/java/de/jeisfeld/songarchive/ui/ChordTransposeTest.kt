@@ -67,6 +67,23 @@ class ChordTransposeTest {
         assertEquals(0, cycleChordTranspose(1, -1))
     }
 
+    @Test
+    fun fifthStepsVisitAllKeysAndWrapWithoutLosingTheInterval() {
+        assertEquals(5, cycleChordTranspose(0, -7))
+        assertEquals(-3, cycleChordTranspose(4, -7))
+        assertEquals(1, cycleChordTranspose(6, 7))
+        val offsets = generateSequence(0) { cycleChordTranspose(it, 7) }.take(13).toList()
+        assertEquals(((-5)..6).toSet(), offsets.take(12).toSet())
+        assertEquals(0, offsets.last())
+        for (offset in offsets) {
+            assertEquals(offset, cycleChordTranspose(cycleChordTranspose(offset, 7), -7))
+        }
+
+        val song = sheet(line("chords", "Cmaj7/E"), line("lyrics", "Sing here"))
+        val transposed = song.transpose(cycleChordTranspose(0, 7))
+        assertEquals(listOf("Gmaj7/B", "Sing here"), transposed.lines.map { it.text.text })
+    }
+
     private fun line(kind: String, text: String) = ChordSheetLine(kind, AnnotatedString(text), "", "", null)
 
     private fun sheet(vararg lines: ChordSheetLine) = ChordSheet(

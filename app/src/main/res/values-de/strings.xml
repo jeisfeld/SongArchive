@@ -126,5 +126,7 @@
     <string name="network_grant_permissions">Berechtigungen erteilen</string>
     <string name="transpose_down">Tiefer transponieren</string>
     <string name="transpose_up">Höher transponieren</string>
+    <string name="transpose_fifth_down">Um eine Quinte tiefer transponieren (7 Halbtöne)</string>
+    <string name="transpose_fifth_up">Um eine Quinte höher transponieren (7 Halbtöne)</string>
     <string name="chord_transposition">Transposition in Halbtönen: %1$s</string>
 </resources>

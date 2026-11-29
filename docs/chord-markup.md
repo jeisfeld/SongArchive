@@ -107,7 +107,10 @@ arrangements stops the export.
 
 ## Transpose a chord sheet
 
-Use the down and up arrows in the text chord viewer to move by one semitone.
+On the web and Android, the inner arrows move by one semitone in the text chord
+viewer. The outer double chevrons move down or up a perfect fifth (seven
+semitones). The displayed amount wraps by octaves, so a fifth up from zero
+shows `-5` and a fifth down shows `+5`.
 The setting cycles between `-5` and `+6` and starts at `0` each time you open
 a song. At `0`, the viewer uses the original chord spellings. At other settings,
 it counts sharps and flats from the initial spellings `C#`, `Eb`, `F#`, `G#`

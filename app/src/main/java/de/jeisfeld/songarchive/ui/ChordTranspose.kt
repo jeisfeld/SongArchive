@@ -12,11 +12,8 @@ private val chordRootPattern = Regex(
 )
 private val chordTokens = Regex("""[^\s\p{Z}]+""")
 
-internal fun cycleChordTranspose(value: Int, step: Int): Int = when (val next = value + step) {
-    7 -> -5
-    -6 -> 6
-    else -> next
-}
+internal fun cycleChordTranspose(value: Int, step: Int): Int =
+    (value + step + 5).mod(12) - 5
 
 internal fun ChordSheet.transpose(semitones: Int): ChordSheet {
     if (semitones == 0) return this
