@@ -321,21 +321,18 @@ function stopAudio() {
 	displayResult(lastSearchResults);
 }
 
-let hideControlsTimeout; // Store timeout globally
+const lyricsResizeObservers = new Map();
 
 function showLyrics(id, title, popupid = 'popup') {
 	fetch("/search.php?q=" + encodeURIComponent(id))
 		.then(response => response.json())
 		.then(songs => {
+			lyricsResizeObservers.get(popupid)?.disconnect();
+			lyricsResizeObservers.delete(popupid);
+
 			if (!songs || songs.length === 0 || !songs[0].lyrics) {
 				document.getElementById(popupid + "-body").innerHTML = `<h2>${title}</h2><p>No lyrics available.</p>`;
 			} else {
-				let songLyrics = songs[0].lyrics.replace(/\|/g, '').replace(/\n/g, '<br>');
-				if (songs[0].lyrics_short && isMobileLandscape()) {
-					songLyrics = songs[0].lyrics_short.replace(/\|/g, '').replace(/\n/g, '<br>');
-				}
-
-
 				let meaningsButton = '';
 				if (songs[0].meanings.length > 0) {
 					meaningsButton = `
@@ -377,20 +374,20 @@ function showLyrics(id, title, popupid = 'popup') {
 							</div>
 							${meaningsButton}
                         </div>
-                        <div class="lyrics-content" id="lyrics-content">${songLyrics}</div>
+                        <div class="lyrics-content" id="lyrics-content"><div class="lyrics-text"></div></div>
                     </div>
                 `;
 
-				ensureTextPositioning();
-				setupFontControls(popupid);
-				if (isMobileLandscape()) {
-					toggleTextAlignment();
-				}
 			}
 
 			document.getElementById(popupid).style.display = "flex";
 			document.body.classList.add("no-scroll"); // Disable main page scrolling
-			currentLineHeight = 1.5;
+
+			const viewer = document.querySelector(`#${popupid}-body .lyrics-popup-content`);
+			if (viewer) {
+				setupFontControls(viewer);
+				lyricsResizeObservers.set(popupid, observeLyricsLayout(viewer, songs[0]));
+			}
 			enterFullscreen();
 		});
 }
@@ -408,98 +405,124 @@ function showMeanings(meanings) {
 	document.getElementById('modal-main').style.display = 'block';
 }
 
-function setupFontControls(popupid) {
-	let fontControls = document.getElementById("font-controls");
-	let lyricsContent = document.getElementById("lyrics-content");
+function observeLyricsLayout(viewer, song) {
+	const lyrics = viewer.querySelector(".lyrics-content");
+	const text = lyrics.querySelector(".lyrics-text");
+	const alignIcon = viewer.querySelector("#toggle-align-icon");
+	const onMobile = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+	const landscapeQuery = window.matchMedia("(orientation: landscape)");
+	let wasLandscape;
 
-	if (!fontControls || !lyricsContent) return;
+	function update() {
+		const landscape = landscapeQuery.matches;
+		if (landscape !== wasLandscape) {
+			wasLandscape = landscape;
+			const source = landscape && onMobile && song.lyrics_short?.trim() ? song.lyrics_short : song.lyrics;
+			text.innerHTML = source.replace(/\|/g, "").replace(/\n/g, "<br>");
+			viewer.classList.toggle("lyrics-fit", landscape);
+			setLyricsAlignment(lyrics, alignIcon, landscape);
+			lyrics.style.removeProperty("font-size");
+			lyrics.style.removeProperty("line-height");
+			delete lyrics.dataset.manualSize;
+			lyrics.scrollTop = 0;
+		}
+		if (!lyrics.dataset.manualSize) {
+			fitLyrics(viewer, lyrics, text, landscape);
+		}
+	}
 
-	// Function to hide font controls
+	const observer = new ResizeObserver(update);
+	observer.observe(viewer);
+	update();
+	return observer;
+}
+
+function fitLyrics(viewer, lyrics, text, landscape) {
+	if (!landscape) {
+		lyrics.style.removeProperty("font-size");
+		lyrics.style.removeProperty("line-height");
+	}
+	const sizingBox = landscape ? viewer : lyrics;
+	const style = getComputedStyle(sizingBox);
+	const width = sizingBox.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - 1;
+	const height = viewer.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) - 1;
+	if (width <= 0 || height <= 0) return;
+
+	const minFontSize = landscape ? 14 : parseFloat(style.fontSize);
+	const minLineHeight = 1.02;
+	const normalLineHeight = landscape ? 1.3 : parseFloat(style.lineHeight) / minFontSize;
+	lyrics.style.lineHeight = minLineHeight;
+	text.classList.add("lyrics-measuring");
+
+	const originalWidth = text.getBoundingClientRect().width;
+	if (landscape || (originalWidth > 0 && originalWidth < width)) {
+		let low = Math.floor(minFontSize);
+		let high = Math.max(low, Math.floor(landscape ? height : width));
+		while (low < high) {
+			const size = Math.ceil((low + high) / 2);
+			lyrics.style.fontSize = size + "px";
+			const bounds = text.getBoundingClientRect();
+			if (bounds.width <= width && (!landscape || bounds.height <= height)) {
+				low = size;
+			} else {
+				high = size - 1;
+			}
+		}
+		lyrics.style.fontSize = Math.max(minFontSize, low) + "px";
+	}
+
+	text.classList.remove("lyrics-measuring");
+	const textHeight = text.getBoundingClientRect().height;
+	lyrics.style.lineHeight = Math.max(minLineHeight, Math.min(normalLineHeight, minLineHeight * height / textHeight));
+}
+
+function setupFontControls(viewer) {
+	const fontControls = viewer.querySelector(".font-controls");
+	let hideTimeout;
+
 	function hideControls() {
 		fontControls.classList.add("hidden");
 	}
 
-	// Function to show controls & restart the hide timer
-	function showControls() {
+	hideTimeout = setTimeout(hideControls, 4000);
+	viewer.addEventListener("click", () => {
 		fontControls.classList.remove("hidden");
-
-		// Restart the hide timer
-		clearTimeout(hideControlsTimeout);
-		hideControlsTimeout = setTimeout(hideControls, 4000);
-	}
-
-	// Auto-hide font controls after 4 seconds
-	hideControlsTimeout = setTimeout(hideControls, 4000);
-
-	// Show controls & reset timer when clicking anywhere in popup (buttons included)
-	document.getElementById(popupid + "-body").addEventListener("click", showControls);
+		clearTimeout(hideTimeout);
+		hideTimeout = setTimeout(hideControls, 4000);
+	});
 }
 
 function adjustFontSize(change) {
-	let lyricsContent = document.getElementById("lyrics-content");
-	if (!lyricsContent) return;
+	const lyrics = document.getElementById("lyrics-content");
+	if (!lyrics) return;
 
-	let currentSize = parseFloat(window.getComputedStyle(lyricsContent).fontSize);
-	let newSize = Math.max(10, Math.round(currentSize * change));
-	lyricsContent.style.fontSize = newSize + "px";
-
-	ensureTextPositioning(); // Recheck positioning after resizing
+	const currentSize = parseFloat(getComputedStyle(lyrics).fontSize);
+	lyrics.dataset.manualSize = "true";
+	lyrics.style.fontSize = Math.max(10, Math.round(currentSize * change)) + "px";
 }
-
-let currentLineHeight = 1.5; // Explicitly track line height
 
 function adjustLineSpacing(change) {
-	let lyricsContent = document.getElementById("lyrics-content");
-	if (!lyricsContent) return;
+	const lyrics = document.getElementById("lyrics-content");
+	if (!lyrics) return;
 
-	currentLineHeight = Math.max(1, currentLineHeight + change); // Prevent going below 1.0
-	lyricsContent.style.lineHeight = currentLineHeight.toFixed(2); // Apply the new value
-
-	ensureTextPositioning();
-}
-
-function adjustTextSize() {
-	let lyricsContent = document.getElementById("lyrics-content");
-	if (!lyricsContent) return;
-
-	let screenWidth = window.innerWidth;
-	let screenHeight = window.innerHeight;
-	let baseSize = Math.min(screenWidth, screenHeight) * 0.05;
-
-	lyricsContent.style.fontSize = `${Math.max(baseSize, 16)}px`;
-}
-
-function ensureTextPositioning() {
-	let lyricsContent = document.getElementById("lyrics-content");
-	if (!lyricsContent) return;
-
-	// If the lyrics content is shorter than 80% of the screen, center it
-	if (lyricsContent.scrollHeight < window.innerHeight) {
-		lyricsContent.style.margin = "auto 0"; // Center vertically
-	} else {
-		lyricsContent.style.margin = "0"; // Keep text at the top
-	}
+	const style = getComputedStyle(lyrics);
+	const lineHeight = parseFloat(style.lineHeight) / parseFloat(style.fontSize);
+	lyrics.dataset.manualSize = "true";
+	lyrics.style.lineHeight = Math.max(1, lineHeight + change).toFixed(2);
 }
 
 function toggleTextAlignment() {
-	let lyricsContent = document.getElementById("lyrics-content");
-	let toggleIcon = document.getElementById("toggle-align-icon");
+	const lyrics = document.getElementById("lyrics-content");
+	const icon = document.getElementById("toggle-align-icon");
+	if (!lyrics || !icon) return;
 
-	if (!lyricsContent || !toggleIcon) return;
+	setLyricsAlignment(lyrics, icon, !lyrics.classList.contains("text-centered"));
+}
 
-	if (lyricsContent.classList.contains("text-centered")) {
-		lyricsContent.classList.remove("text-centered");
-		lyricsContent.style.textAlign = "left";
-
-		// Switch to "left-aligned" text icon
-		toggleIcon.innerHTML = '<path d="M7 6h10M5 12h14M8 18h8" stroke="var(--text-color)" stroke-width="2" stroke-linecap="round"/>';
-	} else {
-		lyricsContent.classList.add("text-centered");
-		lyricsContent.style.textAlign = "center";
-
-		// Switch to "centered text" icon
-		toggleIcon.innerHTML = '<path d="M4 6h10M4 12h14M4 18h8" stroke="var(--text-color)" stroke-width="2" stroke-linecap="round"/>';
-	}
+function setLyricsAlignment(lyrics, icon, centered) {
+	lyrics.classList.toggle("text-centered", centered);
+	const path = centered ? "M4 6h10M4 12h14M4 18h8" : "M7 6h10M5 12h14M8 18h8";
+	icon.querySelector("path").setAttribute("d", path);
 }
 
 function autoRotateAndSizeImage() {
@@ -696,6 +719,8 @@ function enterFullscreen() {
 }
 
 function closePopup(id) {
+	lyricsResizeObservers.get(id)?.disconnect();
+	lyricsResizeObservers.delete(id);
 	document.getElementById(id).style.display = "none";
 	document.getElementById(id + "-body").innerHTML = "";
 
@@ -721,16 +746,6 @@ function exitFullscreen() {
 			document.msExitFullscreen();
 		}
 	}
-}
-
-function isMobileLandscape() {
-	// Check if the device is mobile
-	const isMobile = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-
-	// Check if the orientation is landscape
-	const isLandscape = window.matchMedia("(orientation: landscape)").matches;
-
-	return isMobile && isLandscape;
 }
 
 // Close pop-up when pressing Escape key

@@ -66,6 +66,155 @@ test('a shared song link initializes search and opens lyrics, meanings and chord
     await expect(resultIds(page)).toHaveText(publicSongIds);
 });
 
+test('landscape lyrics fit the available width and height and keep manual controls', async ({ page }) => {
+    await page.addInitScript(() => {
+        Element.prototype.requestFullscreen = () => Promise.resolve();
+    });
+    await page.setViewportSize({ width: 1200, height: 600 });
+    await page.goto('/?q=0012a');
+    await page.getByAltText('View Lyrics').click();
+
+    const lyrics = page.locator('#lyrics-content');
+    const fontSize = () => lyrics.evaluate(element => parseFloat(getComputedStyle(element).fontSize));
+    await expect(lyrics).toHaveCSS('text-align', 'center');
+    await expect.poll(fontSize).toBeGreaterThan(50);
+    const initialSize = await fontSize();
+
+    await page.setViewportSize({ width: 1200, height: 280 });
+    await expect.poll(fontSize).toBeLessThan(initialSize);
+    await expect.poll(() => lyrics.evaluate(element => element.scrollHeight - element.clientHeight)).toBe(0);
+    await expect.poll(() => lyrics.evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0);
+    await expect.poll(() => lyrics.evaluate(element => element.getBoundingClientRect().top)).toBeLessThan(8);
+    await expect.poll(() => lyrics.evaluate(element => element.getBoundingClientRect().bottom)).toBeGreaterThan(272);
+
+    const fittedSize = await fontSize();
+    await page.getByRole('button', { name: 'A+', exact: true }).click();
+    await expect.poll(fontSize).toBeGreaterThan(fittedSize);
+    const manualSize = await fontSize();
+    await page.setViewportSize({ width: 750, height: 330 });
+    await expect.poll(fontSize).toBe(manualSize);
+
+    await page.setViewportSize({ width: 360, height: 700 });
+    await expect(lyrics).toHaveCSS('text-align', 'left');
+    await expect.poll(fontSize).toBeGreaterThan(18);
+});
+
+test('portrait lyrics grow to fit the width and keep the default size for wide lines', async ({ page }) => {
+    await page.addInitScript(() => {
+        Element.prototype.requestFullscreen = () => Promise.resolve();
+    });
+    await page.setViewportSize({ width: 360, height: 700 });
+    await page.goto('/?q=0012a');
+    const open = page.getByAltText('View Lyrics');
+    await open.click();
+
+    const lyrics = page.locator('#lyrics-content');
+    const fontSize = () => lyrics.evaluate(element => parseFloat(getComputedStyle(element).fontSize));
+    await expect.poll(fontSize).toBeGreaterThan(18);
+    await expect.poll(() => lyrics.locator('.lyrics-text').evaluate(element => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        const longestLine = Math.max(...Array.from(range.getClientRects(), rect => rect.width));
+        return element.clientWidth - longestLine;
+    })).toBeLessThan(8);
+
+    const fittedSize = await fontSize();
+    await page.setViewportSize({ width: 360, height: 500 });
+    await expect.poll(fontSize).toBe(fittedSize);
+
+    await page.locator('#popup .popup-close').click();
+    await page.route('**/search.php?q=0012a', async route => {
+        const response = await route.fetch();
+        const [song] = await response.json();
+        song.lyrics = 'A fictional lyric with a long line that already wraps at the default font size.';
+        await route.fulfill({ response, json: [song] });
+    });
+    await open.click();
+    await expect(lyrics).toHaveText(/already wraps/);
+    await expect(lyrics).toHaveCSS('font-size', '18px');
+});
+
+test('portrait lyrics tighten spacing before scrolling and keep the width-fitted font size', async ({ page }) => {
+    await page.addInitScript(() => {
+        Element.prototype.requestFullscreen = () => Promise.resolve();
+    });
+    await page.setViewportSize({ width: 360, height: 920 });
+    await page.goto('/?q=0012a');
+    await page.route('**/search.php?q=0012a', async route => {
+        const response = await route.fetch();
+        const [song] = await response.json();
+        song.lyrics = Array.from({ length: 12 }, (_, index) => `Fictional verse ${index + 1}`).join('\n');
+        await route.fulfill({ response, json: [song] });
+    });
+    await page.getByAltText('View Lyrics').click();
+
+    const lyrics = page.locator('#lyrics-content');
+    const fontSize = () => lyrics.evaluate(element => parseFloat(getComputedStyle(element).fontSize));
+    const lineSpacing = () => lyrics.evaluate(element => {
+        const style = getComputedStyle(element);
+        return parseFloat(style.lineHeight) / parseFloat(style.fontSize);
+    });
+    const overflow = () => lyrics.evaluate(element => element.scrollHeight - element.clientHeight);
+    await expect.poll(lineSpacing).toBeCloseTo(1.5);
+    const fittedSize = await fontSize();
+    expect(fittedSize).toBeGreaterThan(18);
+
+    await page.setViewportSize({ width: 360, height: 680 });
+    await expect.poll(lineSpacing).toBeLessThan(1.5);
+    expect(await lineSpacing()).toBeGreaterThan(1.02);
+    expect(await fontSize()).toBe(fittedSize);
+    await expect.poll(overflow).toBe(0);
+
+    await page.setViewportSize({ width: 360, height: 450 });
+    await expect.poll(lineSpacing).toBeCloseTo(1.02);
+    expect(await fontSize()).toBe(fittedSize);
+    await expect.poll(overflow).toBeGreaterThan(0);
+    await lyrics.evaluate(element => element.scrollTop = element.scrollHeight);
+    await expect.poll(() => lyrics.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+
+    await page.setViewportSize({ width: 360, height: 920 });
+    await expect.poll(lineSpacing).toBeCloseTo(1.5);
+});
+
+test('mobile lyrics switch formats on rotation and long lyrics remain readable and scrollable', async ({ browser }) => {
+    const context = await browser.newContext({
+        isMobile: true,
+        hasTouch: true,
+        userAgent: 'Mozilla/5.0 (Linux; Android 15) Mobile',
+        viewport: { width: 390, height: 700 },
+    });
+    try {
+        const page = await context.newPage();
+        await page.addInitScript(() => {
+            Element.prototype.requestFullscreen = () => Promise.resolve();
+        });
+        await page.goto('/?q=0012a');
+        await page.getByAltText('View Lyrics').click();
+        const lyrics = page.locator('#lyrics-content');
+        await expect(lyrics).toHaveText('Morning riverCarry me home');
+
+        await page.setViewportSize({ width: 700, height: 390 });
+        await expect(lyrics).toHaveText('Carry me home');
+        await expect(lyrics).toHaveCSS('text-align', 'center');
+
+        await page.locator('#popup .popup-close').click();
+        await page.route('**/search.php?q=0012a', async route => {
+            const response = await route.fetch();
+            const [song] = await response.json();
+            song.lyrics_short = Array.from({ length: 70 }, (_, index) => `Fictional verse ${index + 1}`).join('\n');
+            await route.fulfill({ response, json: [song] });
+        });
+        await page.getByAltText('View Lyrics').click();
+        await expect(lyrics).toHaveCSS('font-size', '14px');
+        await expect.poll(() => lyrics.evaluate(element => element.scrollHeight - element.clientHeight))
+            .toBeGreaterThan(0);
+        await lyrics.evaluate(element => element.scrollTop = element.scrollHeight);
+        await expect.poll(() => lyrics.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+    } finally {
+        await context.close();
+    }
+});
+
 test('the chord button uses enabled text or falls back to the existing image', async ({ page }) => {
     const listed = await search(page.request, '*');
     expect(listed.map(song => [song.id, song.has_chordmarkup])).toEqual([

@@ -201,12 +201,41 @@ body.no-scroll {
 	font-size: min(5vw, 36px);
 	line-height: 1.5;
 	text-align: left;
-	max-width: 80ch;
 	width: 100%;
 	overflow-y: auto;
+	scrollbar-gutter: stable;
 	padding: 5vw;
 	box-sizing: border-box;
 	transition: text-align 0.3s ease-in-out; /* Smooth transition */
+	margin: auto 0;
+}
+
+.popup:has(.lyrics-popup-content),
+.lyrics-popup-content {
+	height: 100dvh;
+}
+
+.lyrics-popup-content.lyrics-fit {
+	box-sizing: border-box;
+	padding-inline: clamp(8px, 2vw, 24px);
+}
+
+.lyrics-fit .lyrics-content {
+	padding: 0;
+	scrollbar-gutter: auto;
+	overflow-wrap: anywhere;
+}
+
+.lyrics-fit .lyrics-text {
+	/* Give ascenders and descenders room when the line height is tight. */
+	padding-block: 0.075em;
+}
+
+.lyrics-text.lyrics-measuring {
+	display: flow-root;
+	width: max-content;
+	white-space: nowrap;
+	overflow-wrap: normal;
 }
 
 /* Centered Text */
