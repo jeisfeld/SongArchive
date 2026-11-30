@@ -3,7 +3,7 @@ package de.jeisfeld.songarchive.sync
 import com.google.gson.Gson
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -48,28 +48,27 @@ class SyncResponseTest {
     }
 
     @Test
-    fun changedChordTextIsAnUpdateWithTheSameImages() {
+    fun updateChecksUseChordAndFallbackRevisionsAndTabCount() {
         val response = gson.fromJson(
-            """{"tab_count":1,"chords_zip_size":123,"chord_markup_revision":"current"}""",
+            """{"tab_count":12,"chords_zip_size":500,"chord_markup_revision":"text","chord_fallback_revision":"images"}""",
             CheckUpdateResponse::class.java
         )
-        assertTrue(response.hasArchiveUpdate(1, 123, "previous"))
-        assertFalse(response.hasArchiveUpdate(1, 123, "current"))
+
+        assertTrue(response.hasArchiveUpdate(12, "text", null))
+        assertTrue(response.hasArchiveUpdate(12, "previous", "images"))
+        assertTrue(response.hasArchiveUpdate(12, "text", "previous"))
+        assertTrue(response.hasArchiveUpdate(10, "text", "images"))
+        assertFalse(response.hasArchiveUpdate(12, "text", "images"))
     }
 
     @Test
-    fun updateMetadataSupportsLargeArchivesAndUnavailableValues() {
-        val available = gson.fromJson(
-            """{"tab_count":12,"chords_zip_size":3000000000}""",
+    fun updateCheckRequiresFallbackRevision() {
+        val response = gson.fromJson(
+            """{"tab_count":12,"chords_zip_size":500,"chord_markup_revision":"text"}""",
             CheckUpdateResponse::class.java
         )
-        val unavailable = gson.fromJson(
-            """{"tab_count":null,"chords_zip_size":null}""",
-            CheckUpdateResponse::class.java
-        )
-
-        assertEquals(CheckUpdateResponse(12, 3_000_000_000L), available)
-        assertNull(unavailable.tab_count)
-        assertNull(unavailable.chords_zip_size)
+        assertThrows(IllegalArgumentException::class.java) {
+            response.hasArchiveUpdate(12, "text", "images")
+        }
     }
 }

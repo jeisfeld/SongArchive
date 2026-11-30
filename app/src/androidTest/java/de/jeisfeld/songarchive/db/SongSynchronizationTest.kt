@@ -7,11 +7,11 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import de.jeisfeld.songarchive.sync.ApiService
 import de.jeisfeld.songarchive.sync.CheckUpdateResponse
+import de.jeisfeld.songarchive.sync.ChordFallbacks
 import de.jeisfeld.songarchive.sync.SongResponse
 import de.jeisfeld.songarchive.sync.SyncResponse
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.io.IOException
 import java.nio.file.Files
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -51,7 +51,7 @@ class SongSynchronizationTest {
     }
 
     @Test
-    fun startupSyncRecordsRecreatedZipAndRefreshesNewChordRowsBeforeCompleting() = runBlocking {
+    fun startupSyncRecordsFallbackRevisionAndRefreshesChordRowsBeforeCompleting() = runBlocking {
         val archive = chordZip()
         val oldMetadata = AppMetadata(numberOfTabs = 1, chordsZipSize = 10, language = "de", defaultNetworkConnection = 5)
         database.appMetadataDao().insert(oldMetadata)
@@ -67,27 +67,33 @@ class SongSynchronizationTest {
         assertEquals("new.jpg", song.tabfilename)
         assertTrue(File(filesDir, "chords/${song.tabfilename}").isFile)
         assertEquals(1, viewModel.chordRefreshKey.value)
-        assertEquals(oldMetadata.copy(chordsZipSize = archive.size.toLong()), database.appMetadataDao().get())
+        assertEquals(oldMetadata.copy(chordFallbackRevision = "fallback-current"), database.appMetadataDao().get())
         assertFalse(awaitResult(viewModel::checkForSongUpdates))
     }
 
     @Test
-    fun missingPostDownloadMetadataDoesNotBlockChordRefreshOrSavingTheDownloadedSize() = runBlocking {
-        val archive = chordZip()
-        val api = ArchiveApi(archive, failPostDownloadCheck = true)
+    fun catalogWithoutFallbackManifestLeavesInstalledSongsAndImagesInPlace() = runBlocking {
+        val oldMetadata = AppMetadata(numberOfTabs = 1, chordsZipSize = 10)
+        database.appMetadataDao().insert(oldMetadata)
+        database.songDao().insertSong(existingSong)
+        val images = File(filesDir, "chords").apply { mkdir() }
+        File(images, "old.jpg").writeText("old image")
+        val api = ArchiveApi(chordZip(), fallbacks = null)
         viewModel = SongViewModel(application, database, api, filesDir)
 
-        assertTrue(awaitResult(viewModel::synchronizeDatabaseAndImages))
-
-        assertEquals(archive.size.toLong(), database.appMetadataDao().get()?.chordsZipSize)
-        assertEquals("new.jpg", viewModel.songs.value.single().tabfilename)
-        assertEquals(1, viewModel.chordRefreshKey.value)
+        assertFalse(awaitResult(viewModel::synchronizeDatabaseAndImages))
+        assertEquals(0, api.fallbackDownloads)
+        assertEquals(oldMetadata, database.appMetadataDao().get())
+        assertEquals(listOf(existingSong), database.songDao().getAllSongs())
+        assertEquals("old image", File(images, "old.jpg").readText())
     }
 
     @Test
     fun textRevisionUpdatesCatalogWithAnUnchangedInstalledZip() = runBlocking {
         val archive = chordZip()
-        val oldMetadata = AppMetadata(numberOfTabs = 1, chordsZipSize = archive.size.toLong(), chordMarkupRevision = "previous")
+        val oldMetadata = AppMetadata(
+            numberOfTabs = 1, chordMarkupRevision = "previous", chordFallbackRevision = "fallback-current"
+        )
         database.appMetadataDao().insert(oldMetadata)
         database.songDao().insertSong(existingSong)
         val images = File(filesDir, "chords").apply { mkdir() }
@@ -98,15 +104,16 @@ class SongSynchronizationTest {
         assertTrue(awaitResult(viewModel::checkForSongUpdates))
         assertTrue(awaitResult(viewModel::synchronizeDatabaseAndImages))
 
-        assertFalse(api.downloaded)
+        assertEquals(0, api.fallbackDownloads)
         assertEquals(sheet, viewModel.songs.value.single().chordmarkup)
         assertEquals("installed image", File(images, "new.jpg").readText())
         assertEquals(0, viewModel.chordRefreshKey.value)
         assertEquals(oldMetadata.copy(chordMarkupRevision = "current"), database.appMetadataDao().get())
         assertFalse(awaitResult(viewModel::checkForSongUpdates))
 
+        assertTrue(File(images, "new.jpg").delete())
         assertTrue(awaitResult(viewModel::synchronizeDatabaseAndImages))
-        assertTrue(api.downloaded)
+        assertEquals(1, api.fallbackDownloads)
         assertEquals("new chord sheet", File(images, "new.jpg").readText())
     }
 
@@ -125,6 +132,31 @@ class SongSynchronizationTest {
         assertEquals("old image", File(images, "old.jpg").readText())
         assertEquals(listOf(existingSong), database.songDao().getAllSongs())
         assertEquals(0, viewModel.chordRefreshKey.value)
+    }
+
+    @Test
+    fun fallbackSyncReplacesFullArchiveKeepsLocalImagesAndSkipsUnchangedDownload() = runBlocking {
+        val images = File(filesDir, "chords").apply { mkdir() }
+        File(images, "obsolete.jpg").writeText("unused")
+        File(images, "local.jpg").writeText("local")
+        database.songDao().insertSong(existingSong.copy(id = "Y100", tabfilename = "local.jpg"))
+        val api = ArchiveApi(chordZip(), fallbacks = ChordFallbacks("fallback-current", listOf("new.jpg")))
+        viewModel = SongViewModel(application, database, api, filesDir)
+
+        assertTrue(awaitResult(viewModel::checkForSongUpdates))
+        assertTrue(awaitResult(viewModel::synchronizeDatabaseAndImages))
+        assertEquals(setOf("local.jpg", "new.jpg"), images.list()!!.toSet())
+        assertEquals("fallback-current", database.appMetadataDao().get()?.chordFallbackRevision)
+        assertFalse(awaitResult(viewModel::checkForSongUpdates))
+
+        assertTrue(awaitResult(viewModel::synchronizeDatabaseAndImages))
+        assertEquals(1, api.fallbackDownloads)
+
+        api.fallbacks = ChordFallbacks("fallback-changed", listOf("missing.jpg"))
+        assertTrue(awaitResult(viewModel::checkForSongUpdates))
+        assertFalse(awaitResult(viewModel::synchronizeDatabaseAndImages))
+        assertEquals(setOf("local.jpg", "new.jpg"), images.list()!!.toSet())
+        assertEquals("fallback-current", database.appMetadataDao().get()?.chordFallbackRevision)
     }
 
     private suspend fun awaitResult(action: ((Boolean) -> Unit) -> Unit): Boolean =
@@ -164,12 +196,11 @@ class SongSynchronizationTest {
 
     private class ArchiveApi(
         private val archive: ByteArray,
-        private val failPostDownloadCheck: Boolean = false,
-        private val textRevision: String? = null
+        private val textRevision: String? = null,
+        var fallbacks: ChordFallbacks? = ChordFallbacks("fallback-current", listOf("new.jpg"))
     ) : ApiService {
-        var downloaded = false
+        var fallbackDownloads = 0
             private set
-        private var checksAfterDownload = 0
 
         override suspend fun fetchAllData(user: String?) = SyncResponse(
             songs = listOf(
@@ -177,18 +208,19 @@ class SongSynchronizationTest {
             ),
             meanings = emptyList(),
             song_meanings = emptyList(),
-            chord_markup_revision = textRevision
+            chord_markup_revision = textRevision,
+            chord_fallbacks = fallbacks,
+            tab_count = 1.takeIf { fallbacks != null }
         )
 
-        override suspend fun checkUpdate(user: String?): CheckUpdateResponse {
-            if (textRevision != null) return CheckUpdateResponse(1, archive.size.toLong(), textRevision)
-            if (!downloaded) return CheckUpdateResponse(1, null)
-            if (failPostDownloadCheck) throw IOException("Metadata temporarily unavailable")
-            val reportedSize = if (checksAfterDownload++ == 0) null else archive.size.toLong()
-            return CheckUpdateResponse(1, reportedSize)
-        }
+        override suspend fun checkUpdate(user: String?) =
+            CheckUpdateResponse(1, textRevision, fallbacks?.revision)
 
-        override suspend fun downloadChordArchive() = archive.toResponseBody().also { downloaded = true }
+        override suspend fun downloadChordFallbacks(user: String?, revision: String) =
+            archive.toResponseBody().also {
+                assertEquals(fallbacks?.revision, revision)
+                fallbackDownloads++
+            }
     }
 }
 

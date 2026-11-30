@@ -15,7 +15,6 @@ import androidx.lifecycle.viewModelScope
 import androidx.room.withTransaction
 import de.jeisfeld.songarchive.R
 import de.jeisfeld.songarchive.sync.ApiService
-import de.jeisfeld.songarchive.sync.CheckUpdateResponse
 import de.jeisfeld.songarchive.sync.RetrofitClient
 import de.jeisfeld.songarchive.sync.hasArchiveUpdate
 import de.jeisfeld.songarchive.sync.installChordArchive
@@ -322,6 +321,7 @@ class SongViewModel internal constructor(
 
         // Fetch all data in one API call
         val response = archiveApi.fetchAllData(user = queryUser)
+        val fallbacks = requireNotNull(response.chord_fallbacks) { "Missing chord fallback manifest" }
 
         // Process Songs
         val fetchedSongs = response.songs.map {
@@ -365,27 +365,12 @@ class SongViewModel internal constructor(
             )
         }.filter { it.songId in fetchedSongIds && it.meaningId in fetchedMeaningIds }
 
-        val remote = response.chord_markup_revision?.let { readArchiveMetadata(queryUser) }
-        val remoteZipSize = remote?.chords_zip_size
-        val localMetadata = if (remoteZipSize != null) metadataDao.get() else null
-        val imageFiles = fetchedSongs.mapNotNull {
-            it.tabfilename?.takeIf { name -> name.isNotBlank() && !LocalTabUtils.isLocalTab(name) }
-        }
-        val needsArchive = when {
-            remote == null -> true
-            remoteZipSize == null -> remote.tab_count != 0 || imageFiles.isNotEmpty()
-            remoteZipSize != localMetadata?.chordsZipSize -> true
-            response.chord_markup_revision == localMetadata?.chordMarkupRevision -> true
-            else -> imageFiles.any { !File(archiveFilesDir, "chords/$it").isFile }
-        }
-        val zipSize = if (needsArchive) {
-            archiveApi.downloadChordArchive().use { installChordArchive(archiveFilesDir, it.byteStream()) }
-        } else {
-            null
-        }
-        try {
-            val checkedMetadata = if (zipSize != null) readArchiveMetadata(queryUser) ?: remote else remote
+        val localMetadata = metadataDao.get()
+        val expectedImages = fallbacks.files.toSet()
+        val needsArchive = fallbacks.revision != localMetadata?.chordFallbackRevision ||
+            expectedImages.any { !File(archiveFilesDir, "chords/$it").isFile }
 
+        suspend fun publishCatalog() {
             database.withTransaction {
                 val existingFavorites = favoriteDao.getAllEntries()
                 songDao.clearMeanings()
@@ -397,30 +382,32 @@ class SongViewModel internal constructor(
                 val validSongIds = fetchedSongIds + songDao.getLocalSongIds()
                 favoriteDao.insertSongs(existingFavorites.filter { it.songId in validSongIds })
 
-                val existing = metadataDao.get() ?: AppMetadata(numberOfTabs = 0, chordsZipSize = 0)
+                val existing = metadataDao.get() ?: AppMetadata(numberOfTabs = 0)
                 metadataDao.insert(
                     existing.copy(
-                        numberOfTabs = checkedMetadata?.tab_count ?: existing.numberOfTabs,
-                        chordsZipSize = zipSize ?: existing.chordsZipSize,
-                        chordMarkupRevision = response.chord_markup_revision
+                        numberOfTabs = response.tab_count ?: existing.numberOfTabs,
+                        chordMarkupRevision = response.chord_markup_revision,
+                        chordFallbackRevision = fallbacks.revision
                     )
                 )
             }
+        }
+
+        if (needsArchive) {
+            // Local copies may still refer to an image that the server catalog no longer needs.
+            val retained = songDao.getLocalSongs().mapNotNull { it.tabfilename }.toSet()
+            archiveApi.downloadChordFallbacks(queryUser, fallbacks.revision).use {
+                installChordArchive(archiveFilesDir, it.byteStream(), expectedImages, retained, ::publishCatalog)
+            }
+        } else {
+            publishCatalog()
+        }
+        try {
             refreshSongsList()
         } finally {
-            if (zipSize != null) _chordRefreshKey.update { it + 1 }
+            if (needsArchive) _chordRefreshKey.update { it + 1 }
         }
     }
-
-    private suspend fun readArchiveMetadata(queryUser: String?): CheckUpdateResponse? =
-        try {
-            archiveApi.checkUpdate(queryUser)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w(TAG, "Could not refresh the archive metadata", e)
-            null
-        }
 
     private suspend fun refreshSongsList() = withContext(Dispatchers.Main) {
         val currentQuery = searchQuery.value
@@ -531,8 +518,10 @@ class SongViewModel internal constructor(
                 syncMutex.withLock {
                     val queryUser = if (pluginVerified.value == true) "private" else null
                     val remote = archiveApi.checkUpdate(queryUser)
-                    val local = metadataDao.get() ?: AppMetadata(numberOfTabs = 0, chordsZipSize = 0)
-                    remote.hasArchiveUpdate(local.numberOfTabs, local.chordsZipSize, local.chordMarkupRevision)
+                    val local = metadataDao.get() ?: AppMetadata(numberOfTabs = 0)
+                    remote.hasArchiveUpdate(
+                        local.numberOfTabs, local.chordMarkupRevision, local.chordFallbackRevision
+                    )
                 }
             } catch (e: CancellationException) {
                 throw e

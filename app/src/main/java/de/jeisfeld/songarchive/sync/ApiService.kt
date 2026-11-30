@@ -9,15 +9,15 @@ import retrofit2.http.Query
 import retrofit2.http.Streaming
 
 interface ApiService {
-    @GET("admin/download_data.php")
+    @GET("admin/download_data.php?fallback_chords=1")
     suspend fun fetchAllData(@Query("user") user: String? = null): SyncResponse
 
-    @GET("admin/check_update.php")
+    @GET("admin/check_update.php?fallback_chords=1")
     suspend fun checkUpdate(@Query("user") user: String? = null): CheckUpdateResponse
 
     @Streaming
-    @GET("admin/download_chords.php")
-    suspend fun downloadChordArchive(): ResponseBody
+    @GET("admin/download_chord_fallbacks.php")
+    suspend fun downloadChordFallbacks(@Query("user") user: String?, @Query("revision") revision: String): ResponseBody
 }
 
 object RetrofitClient {

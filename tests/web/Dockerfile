@@ -20,7 +20,8 @@ COPY tests/web/chants-document.xml /tmp/chants-fixture/word/document.xml
 
 RUN mkdir -p /var/www/html/img/songs \
     && cp /var/www/html/img/heilsame_lieder_grafik2.jpg /var/www/html/img/songs/river.jpg \
+    && for filename in invalid private text-only; do cp /var/www/html/img/songs/river.jpg "/var/www/html/img/songs/$filename.jpg"; done \
     && cd /tmp/chants-fixture && python3 -m zipfile -c /var/www/html/Chants.docx word \
-    && php -r '(new PharData("/var/www/html/chords.zip"))->addFile("/var/www/html/img/songs/river.jpg", "river.jpg");' \
+    && php -r '$zip = new PharData("/var/www/html/chords.zip"); foreach (glob("/var/www/html/img/songs/*.jpg") as $image) { $zip->addFile($image, basename($image)); }' \
     && chmod -R a+rX /var/www/html \
     && chmod a+r /etc/apache2/conf-enabled/songarchive-test.conf

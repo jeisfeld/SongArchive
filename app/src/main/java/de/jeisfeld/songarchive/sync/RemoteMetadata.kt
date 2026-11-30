@@ -29,20 +29,26 @@ data class SyncResponse(
     val songs: List<SongResponse>,
     val meanings: List<MeaningResponse>,
     val song_meanings: List<SongMeaningResponse>,
-    val chord_markup_revision: String? = null
+    val chord_markup_revision: String? = null,
+    val chord_fallbacks: ChordFallbacks? = null,
+    val tab_count: Int? = null
 )
+
+data class ChordFallbacks(val revision: String, val files: List<String>)
 
 data class CheckUpdateResponse(
     val tab_count: Int?,
-    val chords_zip_size: Long?,
-    val chord_markup_revision: String? = null
+    val chord_markup_revision: String? = null,
+    val chord_fallback_revision: String? = null
 )
 
 internal fun CheckUpdateResponse.hasArchiveUpdate(
     numberOfTabs: Int,
-    chordsZipSize: Long,
-    chordMarkupRevision: String? = null
-): Boolean =
-    (chord_markup_revision != null && chord_markup_revision != chordMarkupRevision) ||
-        (tab_count != null && tab_count != numberOfTabs) ||
-        (chords_zip_size?.let { it != chordsZipSize } ?: ((tab_count ?: 0) > 0))
+    chordMarkupRevision: String?,
+    chordFallbackRevision: String?
+): Boolean {
+    val revision = requireNotNull(chord_fallback_revision) { "Missing chord fallback revision" }
+    return revision != chordFallbackRevision ||
+        (chord_markup_revision != null && chord_markup_revision != chordMarkupRevision) ||
+        (tab_count != null && tab_count != numberOfTabs)
+}

@@ -391,7 +391,7 @@ test('VIP entry preserves the query and expands browse in the same browser sessi
         await expect(page.locator('.chord-sheet h2')).toHaveText('Hidden Rehearsal');
         await page.locator('#popup .popup-close').click();
         await page.getByRole('button', { name: 'Clear search' }).click();
-        await expect(resultIds(page)).toHaveText([...publicSongIds, 'X001', 'Y001']);
+        await expect(resultIds(page)).toHaveText([...publicSongIds, 'X001', 'X002', 'Y001']);
         expect((await search(request, '*')).map(song => song.id)).toEqual(publicSongIds);
     } finally {
         await context.close();
@@ -909,7 +909,7 @@ test.describe('admin', () => {
         const metadata = await request.get('/admin/check_update.php');
         expect(metadata.status()).toBe(200);
         expect(await metadata.json()).toEqual({
-            tab_count: 3, chords_zip_size: archive.length, chord_markup_revision: standard.chord_markup_revision,
+            tab_count: 5, chords_zip_size: archive.length, chord_markup_revision: standard.chord_markup_revision,
         });
         const privateMetadata = await request.get('/admin/check_update.php?user=private');
         expect((await privateMetadata.json()).chord_markup_revision).toBe(privateArchive.chord_markup_revision);
@@ -918,6 +918,60 @@ test.describe('admin', () => {
         expect(legacy.songs.find(song => song.id === 'X001').chordmarkup).toBeNull();
         const legacyMetadata = await request.get('/check_update.php');
         expect((await legacyMetadata.json()).chord_markup_revision).toBe(legacy.chord_markup_revision);
+    });
+
+    test('fallback ZIP contains only images needed by the selected catalog', async ({ request }) => {
+        const check = async query => (await request.get('/admin/check_update.php', { params: query })).json();
+        const catalog = async query => (await request.get('/admin/download_data.php', { params: query })).json();
+        const download = params => request.get('/admin/download_chord_fallbacks.php', { params });
+        const legacy = await request.get('/admin/download_chords.php');
+        const fullArchive = await legacy.body();
+        expect(fullArchive.includes(Buffer.from('text-only.jpg'))).toBe(true);
+        expect(fullArchive.includes(Buffer.from('private.jpg'))).toBe(true);
+
+        for (const user of ['', 'private']) {
+            const query = { fallback_chords: '1', user };
+            const data = await catalog(query);
+            const manifest = data.chord_fallbacks;
+            expect(manifest.files).toEqual(user ? ['invalid.jpg', 'private.jpg', 'river.jpg'] : ['invalid.jpg', 'river.jpg']);
+            const metadata = await check(query);
+            expect(metadata.chord_fallback_revision).toBe(manifest.revision);
+            expect(metadata.tab_count).toBe(data.tab_count);
+
+            const response = await download({ revision: manifest.revision, user });
+            expect(response.status()).toBe(200);
+            expect(response.headers()['content-disposition']).toContain('chord-fallbacks.zip');
+            const archive = await response.body();
+            expect(archive.subarray(0, 4)).toEqual(Buffer.from([0x50, 0x4b, 0x03, 0x04]));
+            expect(archive.includes(Buffer.from('river.jpg'))).toBe(true);
+            expect(archive.includes(Buffer.from('invalid.jpg'))).toBe(true);
+            expect(archive.includes(Buffer.from('private.jpg'))).toBe(Boolean(user));
+            expect(archive.includes(Buffer.from('text-only.jpg'))).toBe(false);
+
+            expect((await download({ revision: 'stale', user })).status()).toBe(409);
+        }
+        const query = { fallback_chords: '1' };
+        const originalRevision = (await catalog(query)).chord_fallbacks.revision;
+        const id = 'Y902';
+        const song = await request.post('/admin/addsong_external.php', {
+            form: { id, title: 'Image only fixture', lyrics: 'A fictional lyric', tabfilename: 'text-only.jpg' },
+        });
+        expect(song.status()).toBe(201);
+        try {
+            const updated = (await catalog(query)).chord_fallbacks;
+            expect(updated.files).toContain('text-only.jpg');
+            expect(updated.revision).not.toBe(originalRevision);
+            expect((await download({ revision: originalRevision })).status()).toBe(409);
+            const response = await download({ revision: updated.revision });
+            expect(response.status()).toBe(200);
+            expect((await response.body()).includes(Buffer.from('text-only.jpg'))).toBe(true);
+        } finally {
+            const deleted = await request.post('/admin/deletesong.php', { form: { id, confirm_delete: 'on' } });
+            expect((await deleted.text())).toContain('Song deleted successfully.');
+        }
+
+        const legacyAgain = await request.get('/admin/download_chords.php');
+        expect(await legacyAgain.body()).toEqual(fullArchive);
     });
 
     test('adding, editing and deleting a song refreshes the admin listing', async ({ page }) => {

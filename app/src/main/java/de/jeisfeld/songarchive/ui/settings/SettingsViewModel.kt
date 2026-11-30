@@ -36,7 +36,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         _language.value = lang
         viewModelScope.launch {
             database.withTransaction {
-                val current = dao.get() ?: AppMetadata(numberOfTabs = 0, chordsZipSize = 0, language = lang, defaultNetworkConnection = _defaultNetworkConnection.value)
+                val current = dao.get() ?: AppMetadata(numberOfTabs = 0, language = lang, defaultNetworkConnection = _defaultNetworkConnection.value)
                 dao.insert(current.copy(language = lang))
             }
         }
@@ -46,7 +46,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         _defaultNetworkConnection.value = value
         viewModelScope.launch {
             database.withTransaction {
-                val current = dao.get() ?: AppMetadata(numberOfTabs = 0, chordsZipSize = 0, language = _language.value, defaultNetworkConnection = value)
+                val current = dao.get() ?: AppMetadata(numberOfTabs = 0, language = _language.value, defaultNetworkConnection = value)
                 dao.insert(current.copy(defaultNetworkConnection = value))
             }
         }

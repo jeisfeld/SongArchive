@@ -36,6 +36,17 @@ if ($result_songs->num_rows > 0) {
 }
 $response ['songs'] = $songs;
 $response ['chord_markup_revision'] = chordMarkupRevision ( $songs );
+if (($_GET['fallback_chords'] ?? '') === '1') {
+    require_once __DIR__ . '/chord_fallbacks.php';
+    $images = chordFallbackImages($songs);
+    $response['tab_count'] = chordFallbackTabCount($songs);
+    $response['chord_fallbacks'] = [
+        'revision' => chordFallbackRevision($images),
+        'files' => array_keys($images),
+    ];
+    header('Cache-Control: no-store');
+}
+
 
 // Fetch meaning
 $sql_meaning = "SELECT id, title, meaning FROM meaning ORDER BY id";

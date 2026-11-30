@@ -21,13 +21,23 @@ if ($result) {
 	$row = $result->fetch_assoc();
 	$response['tab_count'] = (int) $row['count'];
 }
-$markupSql = "SELECT id, chordmarkup FROM songs WHERE chordmarkup IS NOT NULL";
+$includeFallbacks = ($_GET['fallback_chords'] ?? '') === '1';
+$markupSql = $includeFallbacks
+    ? "SELECT id, chordmarkup, tabfilename FROM songs WHERE 1=1"
+    : "SELECT id, chordmarkup FROM songs WHERE chordmarkup IS NOT NULL";
 if (trim($_GET['user'] ?? '') !== 'private') {
 	$markupSql .= " AND id NOT LIKE 'X%'";
 }
 $markupResult = $conn->query($markupSql . " ORDER BY id");
 if ($markupResult) {
-	$response['chord_markup_revision'] = chordMarkupRevision($markupResult);
+	$rows = $markupResult->fetch_all(MYSQLI_ASSOC);
+	$response['chord_markup_revision'] = chordMarkupRevision($rows);
+    if ($includeFallbacks) {
+        require_once __DIR__ . '/chord_fallbacks.php';
+        $response['tab_count'] = chordFallbackTabCount($rows);
+        $response['chord_fallback_revision'] = chordFallbackRevision(chordFallbackImages($rows));
+        header('Cache-Control: no-store');
+    }
 }
 $conn->close();
 

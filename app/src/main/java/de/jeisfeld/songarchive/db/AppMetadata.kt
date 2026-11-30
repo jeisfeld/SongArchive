@@ -7,8 +7,9 @@ import androidx.room.PrimaryKey
 data class AppMetadata(
     @PrimaryKey val id: Int = 1,  // Always only one row
     val numberOfTabs: Int,
-    val chordsZipSize: Long,
+    val chordsZipSize: Long = 0, // Retained for compatibility with existing Room databases.
     val language: String = "system",
     val defaultNetworkConnection: Int = 0,
-    val chordMarkupRevision: String? = null
+    val chordMarkupRevision: String? = null,
+    val chordFallbackRevision: String? = null
 )
