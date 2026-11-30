@@ -67,40 +67,36 @@ internal interface FirebaseCloudVisionService {
 }
 
 internal data class CloudVisionRequest(
-    val requests: List<AnnotateImageRequest>,
+    @field:SerializedName("requests") val requests: List<AnnotateImageRequest>,
 )
 
 internal data class AnnotateImageRequest(
-    val image: CloudVisionImage,
-    val features: List<CloudVisionFeature>,
-    @SerializedName("imageContext")
-    val imageContext: CloudVisionImageContext? = null,
+    @field:SerializedName("image") val image: CloudVisionImage,
+    @field:SerializedName("features") val features: List<CloudVisionFeature>,
+    @field:SerializedName("imageContext") val imageContext: CloudVisionImageContext? = null,
 )
 
 internal data class CloudVisionImage(
-    val content: String,
+    @field:SerializedName("content") val content: String,
 )
 
 internal data class CloudVisionFeature(
-    val type: String,
-    @SerializedName("maxResults")
-    val maxResults: Int? = null,
+    @field:SerializedName("type") val type: String,
+    @field:SerializedName("maxResults") val maxResults: Int? = null,
 )
 
 internal data class CloudVisionImageContext(
-    @SerializedName("languageHints")
-    val languageHints: List<String>? = null,
+    @field:SerializedName("languageHints") val languageHints: List<String>? = null,
 )
 
 internal data class CloudVisionResponse(
-    val responses: List<AnnotateImageResponse> = emptyList(),
+    @field:SerializedName("responses") val responses: List<AnnotateImageResponse> = emptyList(),
 )
 
 internal data class AnnotateImageResponse(
-    @SerializedName("fullTextAnnotation")
-    val fullTextAnnotation: FullTextAnnotation? = null,
+    @field:SerializedName("fullTextAnnotation") val fullTextAnnotation: FullTextAnnotation? = null,
 )
 
 internal data class FullTextAnnotation(
-    val text: String? = null,
+    @field:SerializedName("text") val text: String? = null,
 )

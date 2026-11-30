@@ -8,6 +8,7 @@ import android.location.LocationManager
 import android.net.wifi.WifiManager
 import android.os.Build
 import androidx.core.content.ContextCompat
+import com.google.gson.annotations.SerializedName
 
 interface PeerConnectionHandler {
     fun startServer()
@@ -33,8 +34,8 @@ enum class DisplayStyle {
 }
 
 data class Message(
-    val command: String,
-    val params: Map<String, String>? = null
+    @field:SerializedName("command") val command: String,
+    @field:SerializedName("params") val params: Map<String, String>? = null
 )
 
 fun isNearbyConnectionPossible(context: Context): Boolean {

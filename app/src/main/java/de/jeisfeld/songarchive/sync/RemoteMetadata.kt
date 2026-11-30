@@ -1,45 +1,50 @@
 package de.jeisfeld.songarchive.sync
 
+import com.google.gson.annotations.SerializedName
+
 data class SongResponse(
-    val id: String,
-    val title: String,
-    val lyrics: String?,
-    val lyrics_short: String?,
-    val lyrics_paged: String?,
-    val author: String?,
-    val keywords: String?,
-    val chordmarkup: String?,
-    val tabfilename: String?,
-    val mp3filename: String?,
-    val mp3filename2: String?
+    @field:SerializedName("id") val id: String,
+    @field:SerializedName("title") val title: String,
+    @field:SerializedName("lyrics") val lyrics: String?,
+    @field:SerializedName("lyrics_short") val lyrics_short: String?,
+    @field:SerializedName("lyrics_paged") val lyrics_paged: String?,
+    @field:SerializedName("author") val author: String?,
+    @field:SerializedName("keywords") val keywords: String?,
+    @field:SerializedName("chordmarkup") val chordmarkup: String?,
+    @field:SerializedName("tabfilename") val tabfilename: String?,
+    @field:SerializedName("mp3filename") val mp3filename: String?,
+    @field:SerializedName("mp3filename2") val mp3filename2: String?
 )
 
 data class MeaningResponse(
-    val id: Int,
-    val title: String,
-    val meaning: String
+    @field:SerializedName("id") val id: Int,
+    @field:SerializedName("title") val title: String,
+    @field:SerializedName("meaning") val meaning: String
 )
 
 data class SongMeaningResponse(
-    val song_id: String,
-    val meaning_id: Int
+    @field:SerializedName("song_id") val song_id: String,
+    @field:SerializedName("meaning_id") val meaning_id: Int
 )
 
 data class SyncResponse(
-    val songs: List<SongResponse>,
-    val meanings: List<MeaningResponse>,
-    val song_meanings: List<SongMeaningResponse>,
-    val chord_markup_revision: String? = null,
-    val chord_fallbacks: ChordFallbacks? = null,
-    val tab_count: Int? = null
+    @field:SerializedName("songs") val songs: List<SongResponse>,
+    @field:SerializedName("meanings") val meanings: List<MeaningResponse>,
+    @field:SerializedName("song_meanings") val song_meanings: List<SongMeaningResponse>,
+    @field:SerializedName("chord_markup_revision") val chord_markup_revision: String? = null,
+    @field:SerializedName("chord_fallbacks") val chord_fallbacks: ChordFallbacks? = null,
+    @field:SerializedName("tab_count") val tab_count: Int? = null
 )
 
-data class ChordFallbacks(val revision: String, val files: List<String>)
+data class ChordFallbacks(
+    @field:SerializedName("revision") val revision: String,
+    @field:SerializedName("files") val files: List<String>
+)
 
 data class CheckUpdateResponse(
-    val tab_count: Int?,
-    val chord_markup_revision: String? = null,
-    val chord_fallback_revision: String? = null
+    @field:SerializedName("tab_count") val tab_count: Int?,
+    @field:SerializedName("chord_markup_revision") val chord_markup_revision: String? = null,
+    @field:SerializedName("chord_fallback_revision") val chord_fallback_revision: String? = null
 )
 
 internal fun CheckUpdateResponse.hasArchiveUpdate(
