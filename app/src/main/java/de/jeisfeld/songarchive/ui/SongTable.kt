@@ -44,6 +44,8 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import de.jeisfeld.songarchive.R
 import de.jeisfeld.songarchive.audio.AudioPlayerService
+import de.jeisfeld.songarchive.audio.OfflineAudio
+import de.jeisfeld.songarchive.audio.canPlayAudio
 import de.jeisfeld.songarchive.audio.PlaybackViewModel
 import de.jeisfeld.songarchive.db.Song
 import de.jeisfeld.songarchive.db.SongViewModel
@@ -63,6 +65,7 @@ fun SongTable(
     listState: LazyListState? = null
 ) {
     val context = LocalContext.current
+    val downloadedAudio by OfflineAudio.get(context).downloads.collectAsState()
     val currentlyPlayingSong by PlaybackViewModel.currentlyPlayingSong.collectAsState()
     val isPlaying by PlaybackViewModel.isPlaying.collectAsState()
 
@@ -184,7 +187,7 @@ fun SongTable(
 
                             SongChordsButton(song, viewModel, iconSize)
 
-                            song.mp3filename?.takeIf { it.isNotBlank() && isConnected }?.let { filename ->
+                            if (song.canPlayAudio(isConnected, downloadedAudio) || currentlyPlayingSong?.id == song.id) {
                                 Image(
                                     painter = painterResource(
                                         id = if (currentlyPlayingSong?.id == song.id) R.drawable.ic_stop else R.drawable.ic_play

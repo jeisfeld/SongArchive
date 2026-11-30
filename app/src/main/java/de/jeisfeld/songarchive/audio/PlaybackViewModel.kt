@@ -2,7 +2,11 @@ package de.jeisfeld.songarchive.audio
 
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.ViewModel
 import de.jeisfeld.songarchive.db.Song
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,11 +44,8 @@ object PlaybackViewModel : ViewModel() {
         _currentProgress.update { progress }
     }
 
-    fun changeSong() {
-        _currentMp3Id.update { (currentMp3Id.value + 1) % 2 }
-    }
-    fun firstSong() {
-        _currentMp3Id.update { 0 }
+    fun selectTrack(index: Int) {
+        _currentMp3Id.value = index
     }
 }
 
@@ -54,4 +55,23 @@ fun isInternetAvailable(context: Context): Boolean {
     val network = connectivityManager.activeNetwork ?: return false
     val capabilities = connectivityManager.getNetworkCapabilities(network) ?: return false
     return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+}
+@Composable
+internal fun rememberAudioOnline(): Boolean {
+    val context = LocalContext.current
+    val online = produceState(isInternetAvailable(context), context) {
+        val connectivity = context.getSystemService(ConnectivityManager::class.java)
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onLost(network: Network) {
+                value = false
+            }
+
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                value = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            }
+        }
+        connectivity.registerDefaultNetworkCallback(callback)
+        awaitDispose { connectivity.unregisterNetworkCallback(callback) }
+    }
+    return online.value
 }

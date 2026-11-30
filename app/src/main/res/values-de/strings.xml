@@ -129,4 +129,23 @@
     <string name="transpose_fifth_down">Um eine Quinte tiefer transponieren (7 Halbtöne)</string>
     <string name="transpose_fifth_up">Um eine Quinte höher transponieren (7 Halbtöne)</string>
     <string name="chord_transposition">Transposition in Halbtönen: %1$s</string>
+    <string name="close">Schließen</string>
+    <string name="offline_audio">Offline-Audio</string>
+    <string name="offline_audio_enable">Lieder offline verfügbar halten</string>
+    <string name="offline_audio_network">Verbindung für Downloads</string>
+    <string name="offline_audio_wifi">Nur WLAN</string>
+    <string name="offline_audio_any_network">Jede Verbindung</string>
+    <string name="offline_audio_downloaded">Heruntergeladene Dateien: %1$d (%2$s)</string>
+    <string name="offline_audio_last_sync">Letzte erfolgreiche Synchronisierung: %1$s</string>
+    <string name="offline_audio_queued">Synchronisierung eingeplant. Warte auf eine passende Verbindung oder auf den Start durch Android.</string>
+    <string name="offline_audio_retry">Die Synchronisierung konnte nicht abgeschlossen werden. Android versucht es erneut.</string>
+    <string name="offline_audio_checking">Audio-Katalog wird geprüft…</string>
+    <string name="offline_audio_progress">%1$d von %2$d Audiodateien geprüft</string>
+    <string name="offline_audio_sync_now">Jetzt synchronisieren</string>
+    <string name="offline_audio_delete">Heruntergeladene Audiodateien löschen</string>
+    <string name="offline_audio_delete_action">Löschen</string>
+    <string name="offline_audio_delete_confirm">Alle heruntergeladenen Audiodateien von diesem Gerät löschen?</string>
+    <string name="offline_audio_delete_and_disable">Alle heruntergeladenen Audiodateien löschen und die Synchronisierung ausschalten?</string>
+    <string name="offline_audio_deleting">Heruntergeladene Audiodateien werden gelöscht…</string>
+    <string name="offline_audio_delete_failed">Einige Audiodateien konnten nicht gelöscht werden. Bitte erneut versuchen.</string>
 </resources>

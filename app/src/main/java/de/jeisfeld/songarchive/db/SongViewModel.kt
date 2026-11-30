@@ -15,6 +15,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.room.withTransaction
 import de.jeisfeld.songarchive.R
 import de.jeisfeld.songarchive.sync.ApiService
+import de.jeisfeld.songarchive.sync.hasPrivateSongAccess
 import de.jeisfeld.songarchive.sync.RetrofitClient
 import de.jeisfeld.songarchive.sync.hasArchiveUpdate
 import de.jeisfeld.songarchive.sync.installChordArchive
@@ -555,19 +556,8 @@ class SongViewModel internal constructor(
         context.sendBroadcast(intent)
 
         // Secondary mechanism via content provider - seems to work better on OEM devices
-        try {
-            val bundle = context.contentResolver.call(
-                "content://de.jeisfeld.songarchivexplugin.provider".toUri(),
-                "verify", // method name
-                null,     // optional arg
-                null      // optional extras
-            )
-            val status = bundle?.getString("status")
-            if (status == "PLUGIN_VERIFIED_12345") {
-                pluginVerified.postValue(true)
-            }
-        } catch (_: Exception) {
-            // Ignore
+        if (hasPrivateSongAccess(context)) {
+            pluginVerified.postValue(true)
         }
 
     }

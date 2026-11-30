@@ -398,9 +398,10 @@ test('VIP entry preserves the query and expands browse in the same browser sessi
     }
 });
 
-test('Word source and extraction are protected from public requests', async ({ request }) => {
+test('Word source, extraction and the audio manifest are protected from public requests', async ({ request }) => {
     expect((await request.get('/Chants.docx')).status()).toBe(403);
     expect((await request.post('/admin/extract_chord_markup.php', { form: { id: 'Y911' } })).status()).toBe(401);
+    expect((await request.get('/admin/audio_manifest.php')).status()).toBe(401);
 });
 
 test.describe('admin', () => {
@@ -918,6 +919,33 @@ test.describe('admin', () => {
         expect(legacy.songs.find(song => song.id === 'X001').chordmarkup).toBeNull();
         const legacyMetadata = await request.get('/check_update.php');
         expect((await legacyMetadata.json()).chord_markup_revision).toBe(legacy.chord_markup_revision);
+    });
+
+    test('audio manifest matches the selected catalog and existing MP3 downloads', async ({ request }) => {
+        const standard = await request.get('/admin/audio_manifest.php');
+        expect(standard.status()).toBe(200);
+        const { files } = await standard.json();
+        expect(files.map(file => file.filename)).toEqual(['river-alternate.mp3', 'river.mp3']);
+        const privateCatalog = await request.get('/admin/audio_manifest.php?user=private');
+        expect(privateCatalog.status()).toBe(200);
+        const privateFiles = (await privateCatalog.json()).files;
+        expect(privateFiles.map(file => file.filename)).toEqual(['private rehearsal.mp3', 'river-alternate.mp3', 'river.mp3']);
+        expect(privateFiles.slice(1)).toEqual(files);
+
+        for (const file of privateFiles) {
+            expect(file.version).toBeGreaterThanOrEqual(file.modifiedAt);
+            const url = '/audio/songs/' + encodeURIComponent(file.filename);
+            const media = await request.get(url, {
+                headers: { 'If-Unmodified-Since': new Date(file.modifiedAt * 1000).toUTCString() },
+            });
+            expect(media.status()).toBe(200);
+            expect((await media.body()).length).toBe(file.bytes);
+            expect(Date.parse(media.headers()['last-modified'])).toBe(file.modifiedAt * 1000);
+            const stale = await request.get(url, {
+                headers: { 'If-Unmodified-Since': new Date((file.modifiedAt - 1) * 1000).toUTCString() },
+            });
+            expect(stale.status()).toBe(412);
+        }
     });
 
     test('fallback ZIP contains only images needed by the selected catalog', async ({ request }) => {

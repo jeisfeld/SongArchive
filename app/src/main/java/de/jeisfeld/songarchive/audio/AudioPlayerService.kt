@@ -6,7 +6,6 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
-import android.net.Uri
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.net.toUri
@@ -19,18 +18,20 @@ import de.jeisfeld.songarchive.db.Song
 import de.jeisfeld.songarchive.ui.MainActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.net.URLEncoder
-import java.nio.charset.StandardCharsets
 
 class AudioPlayerService : Service() {
     private var song: Song? = null
     private lateinit var exoPlayer: ExoPlayer
     private lateinit var mediaSession: MediaSession
-    private lateinit var url: Uri
+    private val offlineAudio by lazy { OfflineAudio.get(this) }
     private var isForegroundService = false
+    private val playbackScope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
+    private var progressJob: Job? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -39,40 +40,41 @@ class AudioPlayerService : Service() {
         // Initialize ExoPlayer
         exoPlayer = ExoPlayer.Builder(this).build()
         mediaSession = MediaSession.Builder(this, exoPlayer).build()
+        exoPlayer.addListener(object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                sendPlaybackState()
+                progressJob?.cancel()
+                if (isPlaying) {
+                    progressJob = playbackScope.launch {
+                        while (true) {
+                            delay(100)
+                            sendPlaybackState()
+                        }
+                    }
+                }
+                startNotification()
+            }
+        })
         startNotification()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             "PLAY" -> {
-                song = intent.getParcelableExtra("SONG")
-                song?.mp3filename?.let { filename ->
-                    PlaybackViewModel.firstSong()
-                    val encodedFilename = URLEncoder.encode(filename, StandardCharsets.UTF_8.toString()).replace("+", "%20")
-                    url = "https://heilsame-lieder.de/audio/songs/$encodedFilename".toUri()
-                    exoPlayer.stop()
-                    exoPlayer.setMediaItem(MediaItem.fromUri(url))
-                    exoPlayer.prepare()
-                    exoPlayer.addListener(object : Player.Listener {
-                        override fun onIsPlayingChanged(isPlaying: Boolean) {
-                            sendPlaybackState()
-                            if (isPlaying) {
-                                startPlaybackUpdates()
-                            }
-                            startNotification()
-                        }
-                    })
-                    exoPlayer.play()
+                val requestedSong = intent.getParcelableExtra<Song>("SONG")
+                if (requestedSong != null) {
+                    val online = isInternetAvailable(this)
+                    val tracks = requestedSong.audioTracks()
+                    val index = tracks.indexOfFirst { online || offlineAudio.localFile(it) != null }
+                    if (index < 0 || !playTrack(requestedSong, index)) {
+                        sendPlaybackState()
+                        if (song == null) stopSelf()
+                    }
                 }
             }
 
             "CHANGESONG" -> {
-                url = intent.getParcelableExtra("URL")!!
-                exoPlayer.stop()
-                exoPlayer.setMediaItem(MediaItem.fromUri(url))
-                exoPlayer.prepare()
-                exoPlayer.play()
-                sendPlaybackState()
+                song?.let { playTrack(it, (PlaybackViewModel.currentMp3Id.value + 1) % 2) }
             }
 
             "PAUSE" -> {
@@ -84,7 +86,6 @@ class AudioPlayerService : Service() {
                 if (exoPlayer.currentPosition >= exoPlayer.duration) exoPlayer.seekTo(0L)
                 exoPlayer.play()
                 sendPlaybackState()
-                startPlaybackUpdates()
             }
 
             "STOP" -> {
@@ -102,6 +103,22 @@ class AudioPlayerService : Service() {
             }
         }
         return START_STICKY
+    }
+
+    private fun playTrack(selectedSong: Song, index: Int): Boolean {
+        val filename = selectedSong.audioTracks().getOrNull(index) ?: return false
+        val uri = offlineAudio.localFile(filename)?.toUri()
+            ?: audioUri(filename).takeIf { isInternetAvailable(this) }
+            ?: return false
+
+        song = selectedSong
+        PlaybackViewModel.selectTrack(index)
+        exoPlayer.stop()
+        exoPlayer.setMediaItem(MediaItem.fromUri(uri))
+        exoPlayer.prepare()
+        exoPlayer.play()
+        sendPlaybackState()
+        return true
     }
 
     private fun createNotificationChannel() {
@@ -163,7 +180,7 @@ class AudioPlayerService : Service() {
     }
 
     override fun onDestroy() {
-        exoPlayer.stop()
+        playbackScope.cancel()
         exoPlayer.release()
         mediaSession.release()
         super.onDestroy()
@@ -187,20 +204,6 @@ class AudioPlayerService : Service() {
         } else {
             startForeground(1, notification)
             isForegroundService = true
-        }
-    }
-
-    private fun startPlaybackUpdates() {
-        CoroutineScope(Dispatchers.IO).launch {
-            while (true) {
-                val isPlaying = withContext(Dispatchers.Main) { exoPlayer.isPlaying }
-                if (!isPlaying) break
-
-                withContext(Dispatchers.Main) {
-                    sendPlaybackState()
-                }
-                delay(100)
-            }
         }
     }
 

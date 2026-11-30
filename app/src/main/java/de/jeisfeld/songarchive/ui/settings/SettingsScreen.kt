@@ -2,8 +2,11 @@ package de.jeisfeld.songarchive.ui.settings
 
 import android.content.Intent
 import android.provider.Settings
+import android.text.format.DateFormat
+import android.text.format.Formatter
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,8 +14,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Switch
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -27,6 +34,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -36,8 +44,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.Alignment
 import de.jeisfeld.songarchive.R
+import de.jeisfeld.songarchive.audio.AudioSyncStatus
+import de.jeisfeld.songarchive.audio.OfflineAudio
 import de.jeisfeld.songarchive.ui.theme.AppColors
 import de.jeisfeld.songarchive.utils.LanguageUtil
+import java.util.Date
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -70,6 +81,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onClose: () -> Unit) {
                 .fillMaxSize()
                 .background(AppColors.Background)
                 .padding(padding)
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = dimensionResource(id = R.dimen.spacing_medium))
         ) {
             Text(
@@ -192,6 +204,122 @@ fun SettingsScreen(viewModel: SettingsViewModel, onClose: () -> Unit) {
             }) {
                 Text(stringResource(id = R.string.configure_battery_optimizations))
             }
+
+            Spacer(modifier = Modifier.padding(dimensionResource(id = R.dimen.spacing_small)))
+            var showOfflineAudioDialog by rememberSaveable { mutableStateOf(false) }
+            TextButton(onClick = { showOfflineAudioDialog = true }) {
+                Text(stringResource(R.string.offline_audio))
+            }
+            if (showOfflineAudioDialog) {
+                OfflineAudioSettingsDialog(OfflineAudio.get(context)) { showOfflineAudioDialog = false }
+            }
         }
+    }
+}
+
+@Composable
+private fun OfflineAudioSettingsDialog(audio: OfflineAudio, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val settings by audio.settings.collectAsState()
+    val downloads by audio.downloads.collectAsState()
+    val progress by audio.progress.collectAsState()
+    val lastSync by audio.lastSync.collectAsState()
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    val deleting = progress.status == AudioSyncStatus.DELETING
+
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(stringResource(R.string.offline_audio)) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.spacing_small))
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.offline_audio_enable), modifier = Modifier.weight(1f))
+                    Switch(
+                        checked = settings.enabled,
+                        onCheckedChange = { audio.configure(enabled = it) },
+                        enabled = !deleting
+                    )
+                }
+                if (settings.enabled) {
+                    Text(stringResource(R.string.offline_audio_network), style = MaterialTheme.typography.bodyMedium)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = settings.wifiOnly, onClick = { audio.configure(wifiOnly = true) })
+                        Text(stringResource(R.string.offline_audio_wifi), Modifier.clickable { audio.configure(wifiOnly = true) })
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = !settings.wifiOnly, onClick = { audio.configure(wifiOnly = false) })
+                        Text(stringResource(R.string.offline_audio_any_network), Modifier.clickable { audio.configure(wifiOnly = false) })
+                    }
+                }
+
+                val size = Formatter.formatFileSize(context, downloads.values.sum())
+                Text(stringResource(R.string.offline_audio_downloaded, downloads.size, size))
+                if (lastSync > 0) {
+                    val date = Date(lastSync)
+                    val formatted = "${DateFormat.getDateFormat(context).format(date)} ${DateFormat.getTimeFormat(context).format(date)}"
+                    Text(stringResource(R.string.offline_audio_last_sync, formatted))
+                }
+                when (progress.status) {
+                    AudioSyncStatus.IDLE -> Unit
+                    AudioSyncStatus.QUEUED -> Text(stringResource(R.string.offline_audio_queued))
+                    AudioSyncStatus.RETRYING -> Text(stringResource(R.string.offline_audio_retry))
+                    AudioSyncStatus.DELETING -> Text(stringResource(R.string.offline_audio_deleting))
+                    AudioSyncStatus.DELETE_FAILED -> Text(stringResource(R.string.offline_audio_delete_failed))
+                    AudioSyncStatus.RUNNING -> {
+                        if (progress.total > 0) {
+                            Text(stringResource(R.string.offline_audio_progress, progress.checked, progress.total))
+                            LinearProgressIndicator(
+                                progress = { progress.checked.toFloat() / progress.total },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        } else {
+                            Text(stringResource(R.string.offline_audio_checking))
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        }
+                    }
+                }
+
+                if (settings.enabled) {
+                    TextButton(
+                        onClick = audio::syncNow,
+                        enabled = progress.status != AudioSyncStatus.RUNNING && progress.status != AudioSyncStatus.QUEUED
+                    ) { Text(stringResource(R.string.offline_audio_sync_now)) }
+                }
+                TextButton(
+                    onClick = { confirmDelete = true },
+                    enabled = !deleting && (downloads.isNotEmpty() || progress.status == AudioSyncStatus.DELETE_FAILED)
+                ) { Text(stringResource(R.string.offline_audio_delete)) }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onClose) { Text(stringResource(R.string.close)) }
+        }
+    )
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text(stringResource(R.string.offline_audio_delete)) },
+            text = {
+                Text(
+                    stringResource(
+                        if (settings.enabled) R.string.offline_audio_delete_and_disable
+                        else R.string.offline_audio_delete_confirm
+                    )
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDelete = false
+                    audio.deleteDownloads()
+                }) { Text(stringResource(R.string.offline_audio_delete_action)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.cancel)) }
+            }
+        )
     }
 }

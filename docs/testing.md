@@ -8,7 +8,7 @@ Run commands from the repository root. The automated suites use synthetic data a
 # Fast JVM tests and both debug APK builds
 ./gradlew :app:testDebugUnitTest :app:assembleDebug :songarchivexplugin:assembleDebug
 
-# In-memory Room tests with an API 26+ Android device or emulator connected
+# Room and Compose UI tests with an API 26+ Android device or emulator connected
 ./gradlew :app:connectedDebugAndroidTest
 ```
 
@@ -39,6 +39,7 @@ Use a test device and, for sync or upload, a configured test archive account.
 | Workflow | Automated coverage | Device check |
 | --- | --- | --- |
 | Sync with the web database | PHP catalog and chord ZIP responses, Android JSON decoding, local-song retention, and a recreated ZIP with the new chord available as soon as sync finishes | Sync a test catalog with an existing local song and favorites. Verify retained entries and open downloaded songs and chords offline. On a test server, remove its cached chord ZIP and add a new chord image. Accept the startup prompt, confirm the icon appears immediately, and restart to verify the prompt has cleared. |
+| Keep recordings offline | Authenticated manifest scope and matching MP3 responses, version and file-length checks, downloaded alternate availability, and opening and closing Offline Audio from Settings | Download a song with two recordings over Wi-Fi. Turn off connectivity and play both recordings. Reconnect, replace an MP3 on the test server, and confirm **Sync now** updates it. Turn off sync and verify playback still works offline. Delete local audio and verify it stays deleted. |
 | Search for a song | Room query ranking and browse order | Search from the app, clear the query, and open the expected result. |
 | Display lyrics | Nearby lyrics message format | Open a song with full and short lyrics and verify the text in portrait and landscape. |
 | Display chords as an image | Local chord URI encoding and the web chord image viewer | Open a downloaded sheet and a locally attached image. The Android viewer currently requests orientation based on the image dimensions. |

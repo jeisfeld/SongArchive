@@ -64,8 +64,10 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import de.jeisfeld.songarchive.R
 import de.jeisfeld.songarchive.audio.AudioPlayerService
+import de.jeisfeld.songarchive.audio.OfflineAudio
+import de.jeisfeld.songarchive.audio.canPlayAudio
 import de.jeisfeld.songarchive.audio.PlaybackViewModel
-import de.jeisfeld.songarchive.audio.isInternetAvailable
+import de.jeisfeld.songarchive.audio.rememberAudioOnline
 import de.jeisfeld.songarchive.db.FavoriteList
 import de.jeisfeld.songarchive.db.FavoriteListSongWithSong
 import de.jeisfeld.songarchive.db.FavoriteListViewModel
@@ -91,8 +93,9 @@ fun FavoriteListSongsScreen(
     onClose: () -> Unit
 ) {
     val context = LocalContext.current
+    val downloadedAudio by OfflineAudio.get(context).downloads.collectAsState()
     val isWide = LocalConfiguration.current.screenWidthDp > 600
-    val isConnected = isInternetAvailable(context)
+    val isConnected = rememberAudioOnline()
     val currentlyPlayingSong by PlaybackViewModel.currentlyPlayingSong.collectAsState()
 
     val lists by favViewModel.lists.collectAsState()
@@ -315,7 +318,7 @@ fun FavoriteListSongsScreen(
                                         }
                                 )
                                 SongChordsButton(entry.song, viewModel, iconSize, chordRefreshKey)
-                                entry.song.mp3filename?.takeIf { it.isNotBlank() && isConnected }?.let {
+                                if (entry.song.canPlayAudio(isConnected, downloadedAudio) || currentlyPlayingSong?.id == entry.song.id) {
                                     Image(
                                         painter = painterResource(
                                             id = if (currentlyPlayingSong?.id == entry.song.id) R.drawable.ic_stop else R.drawable.ic_play

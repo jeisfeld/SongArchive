@@ -129,4 +129,23 @@
     <string name="transpose_fifth_down">Transpose down a fifth (7 semitones)</string>
     <string name="transpose_fifth_up">Transpose up a fifth (7 semitones)</string>
     <string name="chord_transposition">Transposition in semitones: %1$s</string>
+    <string name="close">Close</string>
+    <string name="offline_audio">Offline audio</string>
+    <string name="offline_audio_enable">Keep songs available offline</string>
+    <string name="offline_audio_network">Download over</string>
+    <string name="offline_audio_wifi">Wi-Fi only</string>
+    <string name="offline_audio_any_network">Any connection</string>
+    <string name="offline_audio_downloaded">Downloaded files: %1$d (%2$s)</string>
+    <string name="offline_audio_last_sync">Last successful sync: %1$s</string>
+    <string name="offline_audio_queued">Sync queued. Waiting for a suitable connection or for Android to start it.</string>
+    <string name="offline_audio_retry">Sync could not finish. Android will try again.</string>
+    <string name="offline_audio_checking">Checking the audio catalog…</string>
+    <string name="offline_audio_progress">Checked %1$d of %2$d audio files</string>
+    <string name="offline_audio_sync_now">Sync now</string>
+    <string name="offline_audio_delete">Delete downloaded audio</string>
+    <string name="offline_audio_delete_action">Delete</string>
+    <string name="offline_audio_delete_confirm">Delete all downloaded audio files from this device?</string>
+    <string name="offline_audio_delete_and_disable">Delete all downloaded audio files and turn off sync?</string>
+    <string name="offline_audio_deleting">Deleting downloaded audio…</string>
+    <string name="offline_audio_delete_failed">Some audio files could not be deleted. Try again.</string>
 </resources>

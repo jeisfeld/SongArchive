@@ -47,8 +47,10 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStoreOwner
 import de.jeisfeld.songarchive.R
 import de.jeisfeld.songarchive.audio.AudioPlayerService
+import de.jeisfeld.songarchive.audio.OfflineAudio
+import de.jeisfeld.songarchive.audio.canPlayAudio
 import de.jeisfeld.songarchive.audio.PlaybackViewModel
-import de.jeisfeld.songarchive.audio.isInternetAvailable
+import de.jeisfeld.songarchive.audio.rememberAudioOnline
 import de.jeisfeld.songarchive.db.FavoriteListViewModel
 import de.jeisfeld.songarchive.db.Meaning
 import de.jeisfeld.songarchive.db.Song
@@ -76,6 +78,8 @@ fun ViewerControlButtons(
     beforePlayback: (@Composable () -> Unit)? = null,
 ) {
     val context = LocalContext.current
+    val downloadedAudio by OfflineAudio.get(context).downloads.collectAsState()
+    val online = rememberAudioOnline()
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     val pagingInlineLimit = if (configuration.smallestScreenWidthDp > 600 || isLandscape) 8 else
@@ -191,7 +195,7 @@ fun ViewerControlButtons(
 
                     beforePlayback?.invoke()
 
-                    if (displayStyle == DisplayStyle.STANDARD && isInternetAvailable(context) && song?.mp3filename != null) {
+                    if (displayStyle == DisplayStyle.STANDARD && song != null && song.canPlayAudio(online, downloadedAudio)) {
                         val isCurrentSong = PlaybackViewModel.currentlyPlayingSong.collectAsState().value?.id == song.id
                         val isPlaying = PlaybackViewModel.isPlaying.collectAsState().value
                         IconButton(

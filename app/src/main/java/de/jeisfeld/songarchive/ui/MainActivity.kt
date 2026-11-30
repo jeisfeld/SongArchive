@@ -54,7 +54,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import de.jeisfeld.songarchive.R
-import de.jeisfeld.songarchive.audio.isInternetAvailable
+import de.jeisfeld.songarchive.audio.rememberAudioOnline
 import de.jeisfeld.songarchive.db.Song
 import de.jeisfeld.songarchive.db.SongViewModel
 import de.jeisfeld.songarchive.network.DisplayStyle
@@ -113,7 +113,7 @@ fun MainScreen(viewModel: SongViewModel) {
 
     var showMenu by remember { mutableStateOf(false) }
     var showSyncDialog by remember { mutableStateOf(false) }
-    val isConnectedState = remember { mutableStateOf(isInternetAvailable(context)) }
+    val isConnected = rememberAudioOnline()
     val chordRefreshKey by viewModel.chordRefreshKey.collectAsState()
 
     var showShareTextDialog by remember { mutableStateOf(false) }
@@ -143,7 +143,6 @@ fun MainScreen(viewModel: SongViewModel) {
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                isConnectedState.value = isInternetAvailable(context)
                 viewModel.refreshSongs()
             }
         }
@@ -238,7 +237,7 @@ fun MainScreen(viewModel: SongViewModel) {
                         viewModel = viewModel,
                         songs = viewModel.songs.collectAsState().value,
                         isWideScreen = isWideScreen,
-                        isConnected = isConnectedState.value,
+                        isConnected = isConnected,
                         chordRefreshKey = chordRefreshKey,
                     )
                 }

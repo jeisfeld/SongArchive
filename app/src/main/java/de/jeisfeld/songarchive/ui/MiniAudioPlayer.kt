@@ -31,14 +31,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import de.jeisfeld.songarchive.R
 import de.jeisfeld.songarchive.audio.AudioPlayerService
+import de.jeisfeld.songarchive.audio.OfflineAudio
+import de.jeisfeld.songarchive.audio.audioKey
+import de.jeisfeld.songarchive.audio.audioTracks
+import de.jeisfeld.songarchive.audio.rememberAudioOnline
 import de.jeisfeld.songarchive.audio.PlaybackViewModel
 import de.jeisfeld.songarchive.db.Song
 import de.jeisfeld.songarchive.ui.theme.AppColors
-import java.net.URLEncoder
-import java.nio.charset.StandardCharsets
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -51,6 +52,10 @@ fun MiniAudioPlayer(
     val currentTime by PlaybackViewModel.currentProgress.collectAsState()
     val totalDuration by PlaybackViewModel.totalDuration.collectAsState()
     val context = LocalContext.current
+    val online = rememberAudioOnline()
+    val downloadedAudio by OfflineAudio.get(context).downloads.collectAsState()
+    val currentTrack by PlaybackViewModel.currentMp3Id.collectAsState()
+    val tracks = song.audioTracks()
 
     Card(
         modifier = Modifier
@@ -119,19 +124,17 @@ fun MiniAudioPlayer(
 
             Spacer(modifier = Modifier.width(dimensionResource(id = R.dimen.spacing_medium)))
 
-            song.mp3filename2?.takeIf { it.isNotBlank() }?.let {
-                IconButton(modifier = Modifier.padding(end = dimensionResource(id = R.dimen.spacing_medium)).size(dimensionResource(id = R.dimen.icon_size_small)),
+            if (tracks.size > 1) {
+                val nextTrack = tracks[(currentTrack + 1) % tracks.size]
+                IconButton(
+                    modifier = Modifier.padding(end = dimensionResource(id = R.dimen.spacing_medium))
+                        .size(dimensionResource(id = R.dimen.icon_size_small)),
+                    enabled = online || audioKey(nextTrack) in downloadedAudio,
                     onClick = {
-                        PlaybackViewModel.changeSong()
-                        val filename = if (PlaybackViewModel.currentMp3Id.value == 0) { song.mp3filename } else { song.mp3filename2 }
-                        val encodedFilename = URLEncoder.encode(filename, StandardCharsets.UTF_8.toString()).replace("+", "%20")
-                        val mp3Url = "https://heilsame-lieder.de/audio/songs/$encodedFilename".toUri()
-                        val intent = Intent(context, AudioPlayerService::class.java).apply {
-                            action = "CHANGESONG"
-                            putExtra("URL", mp3Url)
-                        }
+                        val intent = Intent(context, AudioPlayerService::class.java).setAction("CHANGESONG")
                         context.startForegroundService(intent)
-                    }) {
+                    }
+                ) {
                     Icon(
                         painter = painterResource(
                             id = R.drawable.ic_next

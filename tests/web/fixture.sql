@@ -37,7 +37,7 @@ VALUES
     ('1000', 'Morning Sky', 'Bright stars', NULL, NULL, NULL, NULL,
      '{"version":1,"enabled":true,"title":"Morning Sky","details":[],"lines":[{"kind":"chords","runs":[{"text":"D"}]}]}', 'text-only.jpg', NULL, NULL),
     ('X001', 'Hidden Rehearsal', 'Practice song', NULL, NULL, NULL, NULL,
-     '{"version":1,"title":"Hidden Rehearsal","details":[],"lines":[{"kind":"chords","runs":[{"text":"F"}]}]}', NULL, NULL, NULL),
+     '{"version":1,"title":"Hidden Rehearsal","details":[],"lines":[{"kind":"chords","runs":[{"text":"F"}]}]}', NULL, 'private rehearsal.mp3', NULL),
     ('X002', 'Private image fixture', 'A private song', NULL, NULL, NULL, NULL, NULL, 'private.jpg', NULL, NULL),
     ('Y001', 'Local Rehearsal', 'A local song', NULL, NULL, NULL, NULL,
      '{"version":1,"enabled":false,"title":"Local Rehearsal","details":[],"lines":[{"kind":"chords","runs":[{"text":"E"}]}]}', NULL, NULL, NULL);
