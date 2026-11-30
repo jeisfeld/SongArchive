@@ -36,10 +36,6 @@ object PlaybackViewModel : ViewModel() {
         _totalDuration.update { duration }
     }
 
-    fun toggleIsPlaying () {
-        _isPlaying.update { !_isPlaying.value }
-    }
-
     fun setProgress(progress: Long) {
         _currentProgress.update { progress }
     }

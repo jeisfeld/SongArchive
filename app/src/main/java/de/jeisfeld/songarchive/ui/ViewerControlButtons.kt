@@ -47,6 +47,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStoreOwner
 import de.jeisfeld.songarchive.R
 import de.jeisfeld.songarchive.audio.AudioPlayerService
+import de.jeisfeld.songarchive.audio.startAudioPlayback
 import de.jeisfeld.songarchive.audio.OfflineAudio
 import de.jeisfeld.songarchive.audio.canPlayAudio
 import de.jeisfeld.songarchive.audio.PlaybackViewModel
@@ -71,6 +72,7 @@ fun ViewerControlButtons(
     song: Song?,
     displayStyle: DisplayStyle,
     meanings: List<Meaning> = emptyList(),
+    audioQueue: List<String> = emptyList(),
     onShowMeaningChange: (Boolean) -> Unit,
     onDisplayLyricsPage: (String?) -> Unit,
     onClose: () -> Unit,
@@ -205,14 +207,8 @@ fun ViewerControlButtons(
                                         action = if (isPlaying) "PAUSE" else "RESUME"
                                     }
                                     context.startService(intent)
-                                    PlaybackViewModel.toggleIsPlaying()
                                 } else {
-                                    PlaybackViewModel.updatePlaybackState(song, true, 0L, 0L)
-                                    val intent = Intent(context, AudioPlayerService::class.java).apply {
-                                        action = "PLAY"
-                                        putExtra("SONG", song)
-                                    }
-                                    context.startForegroundService(intent)
+                                    context.startAudioPlayback(song, audioQueue)
                                 }
                             },
                             modifier = Modifier
@@ -240,7 +236,6 @@ fun ViewerControlButtons(
                                         action = "STOP"
                                     }
                                     context.startService(intent)
-                                    PlaybackViewModel.updatePlaybackState(null, false, 0L, 0L)
                                 },
                                 modifier = Modifier
                                     .background(

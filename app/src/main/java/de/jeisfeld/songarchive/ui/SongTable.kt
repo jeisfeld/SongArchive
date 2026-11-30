@@ -1,10 +1,7 @@
 package de.jeisfeld.songarchive.ui
 
-import android.Manifest
-import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.os.Build
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -40,10 +37,11 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.core.app.ActivityCompat
-import androidx.core.content.ContextCompat
 import de.jeisfeld.songarchive.R
 import de.jeisfeld.songarchive.audio.AudioPlayerService
+import de.jeisfeld.songarchive.audio.audioQueueIds
+import de.jeisfeld.songarchive.audio.putAudioQueue
+import de.jeisfeld.songarchive.audio.startAudioPlayback
 import de.jeisfeld.songarchive.audio.OfflineAudio
 import de.jeisfeld.songarchive.audio.canPlayAudio
 import de.jeisfeld.songarchive.audio.PlaybackViewModel
@@ -62,27 +60,19 @@ fun SongTable(
     removableIds: Set<String> = emptySet(),
     onAddToList: ((Song) -> Unit)? = null,
     addableIds: Set<String> = emptySet(),
-    listState: LazyListState? = null
+    listState: LazyListState? = null,
+    playbackSongs: List<Song> = songs
 ) {
     val context = LocalContext.current
     val downloadedAudio by OfflineAudio.get(context).downloads.collectAsState()
     val currentlyPlayingSong by PlaybackViewModel.currentlyPlayingSong.collectAsState()
-    val isPlaying by PlaybackViewModel.isPlaying.collectAsState()
-
-    var displayedSongs = songs
-    if (isPlaying) {
-        val playingId = currentlyPlayingSong?.id
-        var foundPlayingSong = false
-        for (song in songs) {
-            if (song.id == playingId) {
-                foundPlayingSong = true
-                continue
-            }
-        }
-        if (!foundPlayingSong) {
-            displayedSongs = currentlyPlayingSong?.let { songs + it } ?: songs
-        }
+    val activeSong = currentlyPlayingSong
+    val displayedSongs = if (activeSong != null && songs.none { it.id == activeSong.id }) {
+        songs + activeSong
+    } else {
+        songs
     }
+    val audioQueue = remember(playbackSongs) { playbackSongs.audioQueueIds() }
 
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = dimensionResource(id = R.dimen.spacing_medium))) {
         val iconSize = dimensionResource(id = R.dimen.icon_size_small)
@@ -181,11 +171,12 @@ fun SongTable(
                                 modifier = Modifier.size(dimensionResource(id = R.dimen.icon_size_small)).clickable {
                                     val intent = Intent(context, LyricsViewerActivity::class.java)
                                     intent.putExtra("SONG", song)
+                                    intent.putAudioQueue(audioQueue)
                                     context.startActivity(intent)
                                 }
                             )
 
-                            SongChordsButton(song, viewModel, iconSize)
+                            SongChordsButton(song, viewModel, iconSize, audioQueue = { audioQueue })
 
                             if (song.canPlayAudio(isConnected, downloadedAudio) || currentlyPlayingSong?.id == song.id) {
                                 Image(
@@ -199,28 +190,8 @@ fun SongTable(
                                                 action = "STOP"
                                             }
                                             context.startService(intent)
-                                            PlaybackViewModel.updatePlaybackState(null, false, 0L, 0L)
                                         } else {
-                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                                (context as? Activity)?.let { activity ->
-                                                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
-                                                        != PackageManager.PERMISSION_GRANTED
-                                                    ) {
-                                                        ActivityCompat.requestPermissions(
-                                                            activity,
-                                                            arrayOf(Manifest.permission.POST_NOTIFICATIONS),
-                                                            1
-                                                        )
-                                                    }
-                                                }
-                                            }
-
-                                            PlaybackViewModel.updatePlaybackState(song, true, 0L, 0L)
-                                            val intent = Intent(context, AudioPlayerService::class.java).apply {
-                                                action = "PLAY"
-                                                putExtra("SONG", song) // Pass entire Song object
-                                            }
-                                            context.startForegroundService(intent)
+                                            context.startAudioPlayback(song, audioQueue)
                                         }
                                     }
                                 )
@@ -231,24 +202,7 @@ fun SongTable(
 
                     // Ensure Mini Player is displayed when the song is playing
                     if (currentlyPlayingSong?.id == song.id) {
-                        MiniAudioPlayer(
-                            song = song,
-                            isPlaying = isPlaying,
-                            onPlayPauseToggle = {
-                                val intent = Intent(context, AudioPlayerService::class.java).apply {
-                                    action = if (isPlaying) "PAUSE" else "RESUME"
-                                }
-                                context.startService(intent)
-                                PlaybackViewModel.toggleIsPlaying()
-                            },
-                            onStop = {
-                                val intent = Intent(context, AudioPlayerService::class.java).apply {
-                                    action = "STOP"
-                                }
-                                context.startService(intent)
-                                PlaybackViewModel.updatePlaybackState(null, false, 0L, 0L)
-                            }
-                        )
+                        MiniAudioPlayer(song)
                     }
                 }
             }

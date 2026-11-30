@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import de.jeisfeld.songarchive.db.AppDatabase
+import de.jeisfeld.songarchive.audio.EXTRA_AUDIO_QUEUE
 import de.jeisfeld.songarchive.db.Song
 import de.jeisfeld.songarchive.db.SongViewModel
 import de.jeisfeld.songarchive.network.ClientMode
@@ -135,7 +136,8 @@ class LyricsViewerActivity : AppCompatActivity() {
                     displayStyle,
                     onClose = { finish() },
                     setLyricsPagedCallback = { setLyricsPaged = it },
-                    viewModel = songViewModel
+                    viewModel = songViewModel,
+                    audioQueue = intent.getStringArrayListExtra(EXTRA_AUDIO_QUEUE).orEmpty()
                 )
             }
         }
@@ -151,7 +153,8 @@ fun LyricsViewerScreen(
     displayStyle: DisplayStyle,
     onClose: () -> Unit,
     setLyricsPagedCallback: ((String?) -> Unit) -> Unit = {},
-    viewModel: SongViewModel? = null
+    viewModel: SongViewModel? = null,
+    audioQueue: List<String> = emptyList()
 ) {
     val configuration = LocalConfiguration.current
     val density = LocalDensity.current
@@ -306,6 +309,7 @@ fun LyricsViewerScreen(
                 showButtons = showButtons,
                 isShowingLyrics = true,
                 song = currentSong,
+                audioQueue = audioQueue,
                 displayStyle = displayStyle,
                 meanings = emptyList(),
                 onShowMeaningChange = { },

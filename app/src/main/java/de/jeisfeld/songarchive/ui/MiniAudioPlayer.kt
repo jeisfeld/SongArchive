@@ -44,11 +44,9 @@ import de.jeisfeld.songarchive.ui.theme.AppColors
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MiniAudioPlayer(
-    song: Song,
-    isPlaying: Boolean,
-    onPlayPauseToggle: () -> Unit,
-    onStop: () -> Unit
+    song: Song
 ) {
+    val isPlaying by PlaybackViewModel.isPlaying.collectAsState()
     val currentTime by PlaybackViewModel.currentProgress.collectAsState()
     val totalDuration by PlaybackViewModel.totalDuration.collectAsState()
     val context = LocalContext.current
@@ -132,7 +130,7 @@ fun MiniAudioPlayer(
                     enabled = online || audioKey(nextTrack) in downloadedAudio,
                     onClick = {
                         val intent = Intent(context, AudioPlayerService::class.java).setAction("CHANGESONG")
-                        context.startForegroundService(intent)
+                        context.startService(intent)
                     }
                 ) {
                     Icon(
@@ -148,7 +146,11 @@ fun MiniAudioPlayer(
 
             // Play/Pause Toggle Button
             IconButton(modifier = Modifier.padding(end = dimensionResource(id = R.dimen.spacing_medium)).size(dimensionResource(id = R.dimen.icon_size_small)),
-                onClick = onPlayPauseToggle) {
+                onClick = {
+                    context.startService(Intent(context, AudioPlayerService::class.java)
+                        .setAction(if (isPlaying) "PAUSE" else "RESUME"))
+                }
+            ) {
                 Icon(
                     painter = painterResource(
                         id = if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play

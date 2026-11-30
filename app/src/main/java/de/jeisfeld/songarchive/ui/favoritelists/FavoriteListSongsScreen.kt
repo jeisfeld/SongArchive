@@ -1,10 +1,7 @@
 package de.jeisfeld.songarchive.ui.favoritelists
 
-import android.Manifest
-import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.os.Build
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -60,10 +57,11 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
-import androidx.core.app.ActivityCompat
-import androidx.core.content.ContextCompat
 import de.jeisfeld.songarchive.R
 import de.jeisfeld.songarchive.audio.AudioPlayerService
+import de.jeisfeld.songarchive.audio.audioQueueIds
+import de.jeisfeld.songarchive.audio.putAudioQueue
+import de.jeisfeld.songarchive.audio.startAudioPlayback
 import de.jeisfeld.songarchive.audio.OfflineAudio
 import de.jeisfeld.songarchive.audio.canPlayAudio
 import de.jeisfeld.songarchive.audio.PlaybackViewModel
@@ -131,6 +129,7 @@ fun FavoriteListSongsScreen(
         }
     } else entries
 
+    val orderedAudioQueue = { filteredEntries.map { it.song }.audioQueueIds() }
     val inListResults = searchResults.filter { favoriteIds.contains(it.id) }
     val favoriteSongsInDisplayOrder = when {
         query.isNotBlank() -> inListResults
@@ -314,10 +313,11 @@ fun FavoriteListSongsScreen(
                                         .clickable {
                                             val intent = Intent(context, LyricsViewerActivity::class.java)
                                             intent.putExtra("SONG", entry.song)
+                                            intent.putAudioQueue(orderedAudioQueue())
                                             context.startActivity(intent)
                                         }
                                 )
-                                SongChordsButton(entry.song, viewModel, iconSize, chordRefreshKey)
+                                SongChordsButton(entry.song, viewModel, iconSize, chordRefreshKey, orderedAudioQueue)
                                 if (entry.song.canPlayAudio(isConnected, downloadedAudio) || currentlyPlayingSong?.id == entry.song.id) {
                                     Image(
                                         painter = painterResource(
@@ -332,31 +332,8 @@ fun FavoriteListSongsScreen(
                                                         action = "STOP"
                                                     }
                                                     context.startService(intent)
-                                                    PlaybackViewModel.updatePlaybackState(null, false, 0L, 0L)
                                                 } else {
-                                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                                        (context as? Activity)?.let { activity ->
-                                                            if (
-                                                                ContextCompat.checkSelfPermission(
-                                                                    context,
-                                                                    Manifest.permission.POST_NOTIFICATIONS
-                                                                ) != PackageManager.PERMISSION_GRANTED
-                                                            ) {
-                                                                ActivityCompat.requestPermissions(
-                                                                    activity,
-                                                                    arrayOf(Manifest.permission.POST_NOTIFICATIONS),
-                                                                    1
-                                                                )
-                                                            }
-                                                        }
-                                                    }
-
-                                                    PlaybackViewModel.updatePlaybackState(entry.song, true, 0L, 0L)
-                                                    val intent = Intent(context, AudioPlayerService::class.java).apply {
-                                                        action = "PLAY"
-                                                        putExtra("SONG", entry.song)
-                                                    }
-                                                    context.startForegroundService(intent)
+                                                    context.startAudioPlayback(entry.song, orderedAudioQueue())
                                                 }
                                             }
                                     )
@@ -400,6 +377,7 @@ fun FavoriteListSongsScreen(
                 SongTable(
                     viewModel = viewModel,
                     songs = combinedResults,
+                    playbackSongs = favoriteSongsInDisplayOrder,
                     isWideScreen = isWide,
                     isConnected = isConnected,
                     chordRefreshKey = chordRefreshKey,

@@ -148,4 +148,11 @@
     <string name="offline_audio_delete_and_disable">Delete all downloaded audio files and turn off sync?</string>
     <string name="offline_audio_deleting">Deleting downloaded audio…</string>
     <string name="offline_audio_delete_failed">Some audio files could not be deleted. Try again.</string>
+    <string name="audio_playback">Audio playback</string>
+    <string name="audio_playback_mode">Playback mode</string>
+    <string name="audio_mode_stop">Stop after current song</string>
+    <string name="audio_mode_repeat">Repeat current song</string>
+    <string name="audio_mode_next">Continue with next song</string>
+    <string name="audio_stop">Stop</string>
+    <string name="audio_cycle_mode">Playback mode: %1$s. Tap to change.</string>
 </resources>

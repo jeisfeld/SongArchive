@@ -1,21 +1,33 @@
 package de.jeisfeld.songarchive.audio
 
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.PendingIntent
-import android.app.Service
 import android.content.Intent
-import android.os.IBinder
-import androidx.core.app.NotificationCompat
+import android.net.Uri
+import android.os.Bundle
+import androidx.annotation.OptIn
+import androidx.core.content.IntentCompat
 import androidx.core.net.toUri
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.ForwardingSimpleBasePlayer
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.CommandButton
+import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
+import androidx.media3.session.MediaSessionService
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
 import de.jeisfeld.songarchive.R
+import de.jeisfeld.songarchive.db.AppDatabase
 import de.jeisfeld.songarchive.db.Song
 import de.jeisfeld.songarchive.ui.MainActivity
+import de.jeisfeld.songarchive.ui.parseAuthors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -24,218 +36,306 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-class AudioPlayerService : Service() {
+@OptIn(UnstableApi::class)
+class AudioPlayerService : MediaSessionService() {
     private var song: Song? = null
-    private lateinit var exoPlayer: ExoPlayer
-    private lateinit var mediaSession: MediaSession
+    private var queue: PlaybackQueue? = null
+    private lateinit var player: ExoPlayer
+    private lateinit var session: MediaSession
+    private lateinit var notificationPlayer: NotificationPlayer
     private val offlineAudio by lazy { OfflineAudio.get(this) }
-    private var isForegroundService = false
+    private val songDao by lazy { AppDatabase.getDatabase(this).songDao() }
     private val playbackScope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
     private var progressJob: Job? = null
+    private var advanceJob: Job? = null
+    private val stopCommand = SessionCommand("de.jeisfeld.songarchive.STOP_AUDIO", Bundle.EMPTY)
+    private val modeCommand = SessionCommand("de.jeisfeld.songarchive.CYCLE_PLAYBACK_MODE", Bundle.EMPTY)
 
     override fun onCreate() {
         super.onCreate()
-        createNotificationChannel()
+        setMediaNotificationProvider(
+            DefaultMediaNotificationProvider.Builder(this)
+                .setChannelId("AUDIO_PLAYER_CHANNEL")
+                .setChannelName(R.string.audio_playback)
+                .build()
+                .apply { setSmallIcon(R.drawable.ic_launcher_white) }
+        )
+        setShowNotificationForIdlePlayer(SHOW_NOTIFICATION_FOR_IDLE_PLAYER_NEVER)
+        player = ExoPlayer.Builder(this)
+            .setAudioAttributes(AudioAttributes.DEFAULT, true)
+            .setHandleAudioBecomingNoisy(true)
+            .build()
+        notificationPlayer = NotificationPlayer(player)
+        session = MediaSession.Builder(this, notificationPlayer)
+            .setCallback(object : MediaSession.Callback {
+                override fun onConnect(
+                    session: MediaSession, controller: MediaSession.ControllerInfo
+                ): MediaSession.ConnectionResult =
+                    MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
+                        .setAvailableSessionCommands(
+                            MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
+                                .add(stopCommand)
+                                .add(modeCommand)
+                                .build()
+                        )
+                        .build()
 
-        // Initialize ExoPlayer
-        exoPlayer = ExoPlayer.Builder(this).build()
-        mediaSession = MediaSession.Builder(this, exoPlayer).build()
-        exoPlayer.addListener(object : Player.Listener {
+                override fun onCustomCommand(
+                    session: MediaSession, controller: MediaSession.ControllerInfo,
+                    customCommand: SessionCommand, args: Bundle
+                ): ListenableFuture<SessionResult> {
+                    when (customCommand) {
+                        stopCommand -> stopPlayback()
+                        modeCommand -> PlaybackMode.load(this@AudioPlayerService).cycle().save(this@AudioPlayerService)
+                        else -> return super.onCustomCommand(session, controller, customCommand, args)
+                    }
+                    return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                }
+            })
+            .setMediaButtonPreferences(mediaButtons(PlaybackMode.load(this)))
+            .build()
+        addSession(session)
+        playbackScope.launch {
+            PlaybackMode.observe(this@AudioPlayerService).collect { mode ->
+                session.setMediaButtonPreferences(mediaButtons(mode))
+                notificationPlayer.refreshNavigation()
+            }
+        }
+        player.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
-                sendPlaybackState()
                 progressJob?.cancel()
                 if (isPlaying) {
                     progressJob = playbackScope.launch {
                         while (true) {
                             delay(100)
-                            sendPlaybackState()
+                            publishState()
                         }
                     }
                 }
-                startNotification()
+                publishState()
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                publishState()
+                if (playbackState == Player.STATE_ENDED) onRecordingEnded()
+            }
+
+            override fun onPositionDiscontinuity(
+                oldPosition: Player.PositionInfo,
+                newPosition: Player.PositionInfo,
+                reason: Int
+            ) {
+                publishState()
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                if (PlaybackMode.load(this@AudioPlayerService) == PlaybackMode.NEXT) playAdjacent() else stopPlayback()
             }
         })
-        startNotification()
     }
 
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession = session
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // MediaSessionService must receive its media-button and notification intents.
+        super.onStartCommand(intent, flags, startId)
         when (intent?.action) {
             "PLAY" -> {
-                val requestedSong = intent.getParcelableExtra<Song>("SONG")
-                if (requestedSong != null) {
-                    val online = isInternetAvailable(this)
-                    val tracks = requestedSong.audioTracks()
-                    val index = tracks.indexOfFirst { online || offlineAudio.localFile(it) != null }
-                    if (index < 0 || !playTrack(requestedSong, index)) {
-                        sendPlaybackState()
-                        if (song == null) stopSelf()
-                    }
+                val requestedSong = IntentCompat.getParcelableExtra(intent, "SONG", Song::class.java)
+                val recording = requestedSong?.let(::firstPlayableRecording)
+                if (requestedSong != null && recording != null) {
+                    advanceJob?.cancel()
+                    queue = PlaybackQueue(intent.getStringArrayListExtra(EXTRA_AUDIO_QUEUE).orEmpty(), requestedSong.id)
+                    playTrack(requestedSong, recording)
+                } else if (song == null) {
+                    stopPlayback()
                 }
             }
 
-            "CHANGESONG" -> {
-                song?.let { playTrack(it, (PlaybackViewModel.currentMp3Id.value + 1) % 2) }
-            }
-
-            "PAUSE" -> {
-                exoPlayer.pause()
-                sendPlaybackState()
-            }
-
-            "RESUME" -> {
-                if (exoPlayer.currentPosition >= exoPlayer.duration) exoPlayer.seekTo(0L)
-                exoPlayer.play()
-                sendPlaybackState()
-            }
-
-            "STOP" -> {
-                song = null
-                exoPlayer.stop()
-                sendPlaybackState()
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
-            }
-
-            "SEEK" -> {
-                val position = intent.getLongExtra("SEEK_POSITION", 0L)
-                exoPlayer.seekTo(position)
-                sendPlaybackState()
-            }
+            "CHANGESONG" -> switchRecording(playWhenReady = true)
+            "PAUSE" -> player.pause()
+            "RESUME" -> player.play()
+            "SEEK" -> player.seekTo(intent.getLongExtra("SEEK_POSITION", 0L))
+            "STOP" -> stopPlayback()
         }
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
-    private fun playTrack(selectedSong: Song, index: Int): Boolean {
-        val filename = selectedSong.audioTracks().getOrNull(index) ?: return false
-        val uri = offlineAudio.localFile(filename)?.toUri()
-            ?: audioUri(filename).takeIf { isInternetAvailable(this) }
-            ?: return false
+    private fun onRecordingEnded() {
+        when (PlaybackMode.load(this)) {
+            PlaybackMode.STOP -> stopPlayback()
+            PlaybackMode.REPEAT -> {
+                player.seekTo(0L)
+                player.play()
+            }
+            PlaybackMode.NEXT -> playAdjacent()
+        }
+    }
 
-        song = selectedSong
-        PlaybackViewModel.selectTrack(index)
-        exoPlayer.stop()
-        exoPlayer.setMediaItem(MediaItem.fromUri(uri))
-        exoPlayer.prepare()
-        exoPlayer.play()
-        sendPlaybackState()
+    private fun mediaButtons(mode: PlaybackMode): List<CommandButton> = buildList {
+        val modeIcon = when (mode) {
+            PlaybackMode.STOP -> CommandButton.ICON_REPEAT_OFF
+            PlaybackMode.REPEAT -> CommandButton.ICON_REPEAT_ONE
+            PlaybackMode.NEXT -> CommandButton.ICON_QUEUE_NEXT
+        }
+        add(CommandButton.Builder(modeIcon)
+            .setSessionCommand(modeCommand)
+            .setDisplayName(getString(R.string.audio_cycle_mode, getString(mode.label)))
+            .setSlots(CommandButton.SLOT_BACK_SECONDARY, CommandButton.SLOT_OVERFLOW)
+            .build())
+        add(CommandButton.Builder(CommandButton.ICON_STOP)
+            .setSessionCommand(stopCommand)
+            .setDisplayName(getString(R.string.audio_stop))
+            .setSlots(CommandButton.SLOT_FORWARD_SECONDARY, CommandButton.SLOT_OVERFLOW)
+            .build())
+    }
+
+    private inner class NotificationPlayer(player: Player) : ForwardingSimpleBasePlayer(player) {
+        fun refreshNavigation() = invalidateState()
+
+        override fun getState(): State {
+            val state = super.getState()
+            return state.buildUpon()
+                .setAvailableCommands(state.availableCommands.withNotificationNavigation(hasRecording = song != null))
+                .build()
+        }
+
+        override fun handleSeek(mediaItemIndex: Int, positionMs: Long, seekCommand: Int): ListenableFuture<*> {
+            val mode = PlaybackMode.load(this@AudioPlayerService)
+            when (seekCommand) {
+                Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> {
+                    if (mode == PlaybackMode.NEXT && queue?.hasPrevious(PlaybackViewModel.currentMp3Id.value) == true) {
+                        playAdjacent(forward = false, automatic = false)
+                    } else {
+                        restartRecording()
+                    }
+                }
+                Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> when (mode.nextAction(
+                    song?.let { queue?.hasNext(it, PlaybackViewModel.currentMp3Id.value) } == true,
+                    player.isCurrentMediaItemSeekable
+                )) {
+                    NextAction.SWITCH_OR_STOP -> {
+                        if (!switchRecording(player.playWhenReady)) stopPlayback()
+                    }
+                    NextAction.ADVANCE -> playAdjacent(forward = true, automatic = false)
+                    NextAction.RESTART -> restartRecording()
+                    NextAction.UNAVAILABLE -> Unit
+                }
+                else -> return super.handleSeek(mediaItemIndex, positionMs, seekCommand)
+            }
+            return Futures.immediateVoidFuture()
+        }
+    }
+
+    private fun switchRecording(playWhenReady: Boolean): Boolean {
+        val current = song ?: return false
+        val other = current.otherAudioTrack(PlaybackViewModel.currentMp3Id.value) ?: return false
+        val recording = findRecording(other.value, other.index) ?: return false
+        advanceJob?.cancel()
+        playTrack(current, recording, playWhenReady)
         return true
     }
 
-    private fun createNotificationChannel() {
-        val channel = NotificationChannel(
-            "AUDIO_PLAYER_CHANNEL",
-            "Audio Playback",
-            NotificationManager.IMPORTANCE_LOW
-        )
-        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+    private fun restartRecording() {
+        if (player.isCurrentMediaItemSeekable) player.seekTo(0L)
     }
 
-    private fun createNotification(): Notification {
-        val playPauseAction = if (exoPlayer.isPlaying) {
-            PendingIntent.getService(
-                this, 1, Intent(this, AudioPlayerService::class.java).setAction("PAUSE"),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-        } else {
-            PendingIntent.getService(
-                this, 2, Intent(this, AudioPlayerService::class.java).setAction("RESUME"),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
+    private fun playAdjacent(forward: Boolean = true, automatic: Boolean = true) {
+        if (advanceJob?.isActive == true) return
+        val current = song ?: return
+        val trackIndex = PlaybackViewModel.currentMp3Id.value
+        advanceJob = playbackScope.launch {
+            val adjacent = if (forward) {
+                queue?.next(current, trackIndex, songDao::getSongById, ::findRecording)
+            } else {
+                queue?.previous(current, trackIndex, songDao::getSongById, ::findRecording)
+            }
+            when {
+                adjacent != null -> playTrack(adjacent.first, adjacent.second, playWhenReady = automatic || player.playWhenReady)
+                automatic || player.playbackState == Player.STATE_ENDED || player.playerError != null -> stopPlayback()
+                !forward -> restartRecording()
+            }
+            notificationPlayer.refreshNavigation()
+        }
+    }
+
+    private data class Recording(val index: Int, val uri: Uri)
+
+    private fun firstPlayableRecording(song: Song): Recording? =
+        song.audioTracks().withIndex().firstNotNullOfOrNull { (index, filename) ->
+            findRecording(filename, index)
         }
 
-        val stopAction = PendingIntent.getService(
-            this, 3, Intent(this, AudioPlayerService::class.java).setAction("STOP"),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val pendingIntent = PendingIntent.getActivity(
-            this, 0,
-            Intent(this, MainActivity::class.java).apply {
-                putExtra("SONG", song)
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
-            },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        return NotificationCompat.Builder(this, "AUDIO_PLAYER_CHANNEL")
-            .setContentTitle(song?.title ?: "Playing Audio")
-            .setContentText(if (song?.author == null) "" else parseAuthors(song?.author ?: ""))
-            .setSmallIcon(R.drawable.ic_launcher_white)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
-            .setOnlyAlertOnce(true)
-            .setOngoing(true)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setContentIntent(pendingIntent)
-            .addAction(
-                if (exoPlayer.isPlaying) R.drawable.ic_pause else R.drawable.ic_play,
-                if (exoPlayer.isPlaying) "Pause" else "Play",
-                playPauseAction
-            )
-            .addAction(R.drawable.ic_stop, "Stop", stopAction)
-            .build()
+    private fun findRecording(filename: String, index: Int): Recording? {
+        val uri = offlineAudio.localFile(filename)?.toUri()
+            ?: audioUri(filename).takeIf { isInternetAvailable(this) }
+        return uri?.let { Recording(index, it) }
     }
 
-    override fun onBind(intent: Intent?): IBinder? {
-        return null
+    private fun playTrack(selectedSong: Song, recording: Recording, playWhenReady: Boolean = true) {
+        song = selectedSong
+        PlaybackViewModel.selectTrack(recording.index)
+        notificationPlayer.refreshNavigation()
+        session.setSessionActivity(PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java).apply {
+                putExtra("SONG", selectedSong)
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+            }, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        ))
+        player.setMediaItem(MediaItem.Builder()
+            .setMediaId(selectedSong.id)
+            .setUri(recording.uri)
+            .setMediaMetadata(MediaMetadata.Builder()
+                .setTitle(selectedSong.title)
+                .setArtist(parseAuthors(selectedSong.author).text)
+                .build())
+            .build())
+        player.playWhenReady = playWhenReady
+        player.prepare()
+        publishState()
+    }
+
+    private fun stopPlayback() {
+        advanceJob?.cancel()
+        song = null
+        queue = null
+        notificationPlayer.refreshNavigation()
+        player.stop()
+        player.clearMediaItems()
+        publishState()
+        stopSelf()
+    }
+
+    private fun publishState() {
+        val current = song
+        if (current == null) {
+            PlaybackViewModel.updatePlaybackState(null, false, 0L, 0L)
+        } else {
+            PlaybackViewModel.updatePlaybackState(
+                current, player.isPlaying, player.currentPosition, player.duration.coerceAtLeast(0L)
+            )
+        }
     }
 
     override fun onDestroy() {
         playbackScope.cancel()
-        exoPlayer.release()
-        mediaSession.release()
+        removeSession(session)
+        session.release()
+        player.release()
+        PlaybackViewModel.updatePlaybackState(null, false, 0L, 0L)
         super.onDestroy()
     }
+}
 
-    private fun sendPlaybackState() {
-        PlaybackViewModel.updatePlaybackState(
-            song,
-            exoPlayer.isPlaying,
-            exoPlayer.currentPosition,
-            Math.max(0L, exoPlayer.duration)
-        )
-    }
 
-    private fun startNotification() {
-        val notification = createNotification()
-        val notificationManager = getSystemService(NotificationManager::class.java)
-
-        if (isForegroundService) {
-            notificationManager.notify(1, notification)
-        } else {
-            startForeground(1, notification)
-            isForegroundService = true
-        }
-    }
-
-    fun parseAuthors(authors: String): String {
-        val parts = authors.split(",")
-        val builder = StringBuilder()
-
-        parts.forEachIndexed { index, rawPart ->
-            var trimmed = rawPart.trim()
-            val useAmpersand = trimmed.endsWith("&") && index < parts.lastIndex
-
-            if (trimmed.endsWith("&")) {
-                trimmed = trimmed.dropLast(1).trimEnd()
-            }
-
-            val fullRegex = Regex("(.+?)\\s*\\[(https?://)?([^]]+)]")
-
-            when {
-                fullRegex.matches(trimmed) -> {
-                    val match = fullRegex.find(trimmed)!!
-                    val name = match.groupValues[1].trim()
-                    builder.append(name)
-                }
-
-                else -> {
-                    builder.append(trimmed)
-                }
-            }
-
-            if (index < parts.size - 1) builder.append(if (useAmpersand) " & " else ", ")
-        }
-
-        return builder.toString()
-    }
+// Android can rearrange custom actions when a navigation action disappears.
+// Keep both navigation commands available while the service has a recording.
+internal fun Player.Commands.withNotificationNavigation(hasRecording: Boolean): Player.Commands {
+    val navigationCommands = intArrayOf(
+        Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
+        Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM
+    )
+    val builder = buildUpon()
+    if (hasRecording) builder.addAll(*navigationCommands) else builder.removeAll(*navigationCommands)
+    return builder.build()
 }

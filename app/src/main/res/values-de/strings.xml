@@ -148,4 +148,11 @@
     <string name="offline_audio_delete_and_disable">Alle heruntergeladenen Audiodateien löschen und die Synchronisierung ausschalten?</string>
     <string name="offline_audio_deleting">Heruntergeladene Audiodateien werden gelöscht…</string>
     <string name="offline_audio_delete_failed">Einige Audiodateien konnten nicht gelöscht werden. Bitte erneut versuchen.</string>
+    <string name="audio_playback">Audiowiedergabe</string>
+    <string name="audio_playback_mode">Wiedergabemodus</string>
+    <string name="audio_mode_stop">Nach diesem Lied stoppen</string>
+    <string name="audio_mode_repeat">Dieses Lied wiederholen</string>
+    <string name="audio_mode_next">Mit dem nächsten Lied fortfahren</string>
+    <string name="audio_stop">Stopp</string>
+    <string name="audio_cycle_mode">Wiedergabemodus: %1$s. Zum Ändern tippen.</string>
 </resources>

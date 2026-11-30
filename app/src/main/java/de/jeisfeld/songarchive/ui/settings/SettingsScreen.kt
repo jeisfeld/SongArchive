@@ -12,9 +12,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
@@ -43,9 +46,11 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
 import de.jeisfeld.songarchive.R
 import de.jeisfeld.songarchive.audio.AudioSyncStatus
 import de.jeisfeld.songarchive.audio.OfflineAudio
+import de.jeisfeld.songarchive.audio.PlaybackMode
 import de.jeisfeld.songarchive.ui.theme.AppColors
 import de.jeisfeld.songarchive.utils.LanguageUtil
 import java.util.Date
@@ -206,6 +211,8 @@ fun SettingsScreen(viewModel: SettingsViewModel, onClose: () -> Unit) {
             }
 
             Spacer(modifier = Modifier.padding(dimensionResource(id = R.dimen.spacing_small)))
+            PlaybackModeSetting()
+            Spacer(modifier = Modifier.padding(dimensionResource(id = R.dimen.spacing_small)))
             var showOfflineAudioDialog by rememberSaveable { mutableStateOf(false) }
             TextButton(onClick = { showOfflineAudioDialog = true }) {
                 Text(stringResource(R.string.offline_audio))
@@ -214,6 +221,59 @@ fun SettingsScreen(viewModel: SettingsViewModel, onClose: () -> Unit) {
                 OfflineAudioSettingsDialog(OfflineAudio.get(context)) { showOfflineAudioDialog = false }
             }
         }
+    }
+}
+
+@Composable
+private fun PlaybackModeSetting() {
+    val context = LocalContext.current
+    val mode by remember(context) { PlaybackMode.observe(context) }
+        .collectAsState(initial = PlaybackMode.load(context))
+    var showDialog by rememberSaveable { mutableStateOf(false) }
+    val label = stringResource(R.string.audio_playback_mode)
+    TextButton(onClick = { showDialog = true }) {
+        Text("$label: ${stringResource(mode.label)}")
+    }
+
+    if (showDialog) {
+        AlertDialog(
+            onDismissRequest = { showDialog = false },
+            title = { Text(label) },
+            text = {
+                Column(modifier = Modifier.selectableGroup()) {
+                    PlaybackMode.entries.forEach { option ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().selectable(
+                                selected = mode == option,
+                                role = Role.RadioButton,
+                                onClick = {
+                                    option.save(context)
+                                    showDialog = false
+                                }
+                            ).heightIn(min = dimensionResource(R.dimen.icon_size_large)),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = mode == option,
+                                onClick = null,
+                                colors = RadioButtonDefaults.colors(
+                                    selectedColor = AppColors.TextColor,
+                                    unselectedColor = AppColors.TextColorLight
+                                )
+                            )
+                            Text(
+                                text = stringResource(option.label),
+                                modifier = Modifier.padding(start = dimensionResource(R.dimen.spacing_medium)),
+                                color = AppColors.TextColor
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showDialog = false }) { Text(stringResource(R.string.cancel)) }
+            }
+        )
     }
 }
 

@@ -79,6 +79,7 @@ import androidx.lifecycle.lifecycleScope
 import de.jeisfeld.songarchive.R
 import de.jeisfeld.songarchive.db.AppDatabase
 import de.jeisfeld.songarchive.db.Meaning
+import de.jeisfeld.songarchive.audio.EXTRA_AUDIO_QUEUE
 import de.jeisfeld.songarchive.db.Song
 import de.jeisfeld.songarchive.network.DisplayStyle
 import de.jeisfeld.songarchive.network.EXTRA_CHORD_MARKUP
@@ -160,6 +161,7 @@ class ChordsViewerActivity : AppCompatActivity() {
             AppTheme {
                 ChordsViewerScreen(
                     song, sheet, imageSource, displayStyle, meanings,
+                    audioQueue = intent.getStringArrayListExtra(EXTRA_AUDIO_QUEUE).orEmpty(),
                     onLandscapeSheet = { wide -> setSheetOrientation(if (wide) true else null) },
                     onClose = ::finish
                 )
@@ -202,6 +204,7 @@ private fun ChordsViewerScreen(
     imageSource: ChordsImageSource?,
     displayStyle: DisplayStyle,
     meanings: List<Meaning>,
+    audioQueue: List<String>,
     onLandscapeSheet: (Boolean) -> Unit,
     onClose: () -> Unit
 ) {
@@ -239,6 +242,7 @@ private fun ChordsViewerScreen(
                     showButtons = showButtons,
                     isShowingLyrics = false,
                     song = song,
+                    audioQueue = audioQueue,
                     displayStyle = displayStyle,
                     meanings = meanings,
                     onShowMeaningChange = { showMeaningsPopup = it },
