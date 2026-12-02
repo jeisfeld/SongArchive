@@ -90,6 +90,11 @@ On the website, you can also drag with the mouse and use Ctrl plus the mouse
 wheel to zoom. With the sheet focused, `+` and `-` change the zoom and `0`
 returns to the fitted size.
 
+Tap the text chord sheet to hide the controls, right-hand annotations, credits,
+capo information, and title comments. The sheet refits to the freed space.
+Tap again to restore them. On the website, Enter or Space also works when the
+sheet has keyboard focus.
+
 Phone-sized views use smaller side and bottom margins to give the sheet more
 room. Wide sheets use landscape. Browsers and Android windows that stay in portrait
 rotate the sheet within the viewer. Android accounts for display cutouts when

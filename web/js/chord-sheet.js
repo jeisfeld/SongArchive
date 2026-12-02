@@ -129,15 +129,15 @@ function fitChordText(element) {
 	}
 }
 
-function fitChordSheet(container, viewport, { allowSideways = true, initialZoom = 1 } = {}) {
+function fitChordSheet(container, viewport, { allowSideways = true, initialZoom = 1, allowFocusMode = false } = {}) {
 	const sheet = viewport.querySelector(".chord-sheet");
 	const notice = viewport.querySelector(".chord-sheet-import-notice");
 	const notes = sheet.querySelectorAll(".chord-sheet-note .chord-sheet-main");
 	const fittedText = [sheet.firstElementChild, ...notes];
 	fittedText.forEach(fitChordText);
 	const baseFontSize = parseFloat(getComputedStyle(sheet).fontSize);
-	const sheetWidth = sheet.offsetWidth;
-	const sheetHeight = sheet.offsetHeight;
+	let sheetWidth = sheet.offsetWidth;
+	let sheetHeight = sheet.offsetHeight;
 	const wide = sheetWidth > sheetHeight;
 	const minimumScale = wide && notes.length > 0 ? 0.65 : 0.8;
 	const pairCount = sheet.querySelectorAll(".chord-sheet-lyrics + .chord-sheet-chords").length;
@@ -184,13 +184,24 @@ function fitChordSheet(container, viewport, { allowSideways = true, initialZoom 
 		}
 		viewport.scrollLeft = sheet.offsetLeft + x * ratio - anchor.x;
 		viewport.scrollTop = sheet.offsetTop + y * ratio - anchor.y;
-	});
+	}, allowFocusMode ? () => {
+		viewport.classList.toggle("chord-sheet-focused");
+		sheet.style.removeProperty("font-size");
+		sheet.style.removeProperty("--chord-pair-gap");
+		fittedText.forEach(fitChordText);
+		sheetWidth = sheet.offsetWidth;
+		sheetHeight = sheet.offsetHeight;
+		zoom = 1;
+		fit();
+		viewport.scrollTo(0, 0);
+	} : undefined);
+	if (allowFocusMode) viewport.setAttribute("aria-keyshortcuts", "Enter Space");
 	const observer = new ResizeObserver(fit);
 	observer.observe(container);
 	return { disconnect: () => observer.disconnect(), getZoom: () => zoom };
 }
 
-function enableChordSheetGestures(viewport, zoomAt) {
+function enableChordSheetGestures(viewport, zoomAt, onTap) {
 	function localPoint(clientX, clientY) {
 		const bounds = viewport.getBoundingClientRect();
 		return viewport.classList.contains("chord-sheet-sideways")
@@ -208,9 +219,11 @@ function enableChordSheetGestures(viewport, zoomAt) {
 	}
 
 	let previousPinch;
+	let suppressClick = false;
 	viewport.addEventListener("touchstart", event => {
 		if (event.touches.length === 2) {
 			event.preventDefault();
+			suppressClick = true;
 			previousPinch = pinch(event.touches);
 		}
 	}, { passive: false });
@@ -233,6 +246,11 @@ function enableChordSheetGestures(viewport, zoomAt) {
 		zoomAt(Math.exp(-delta * 0.002), localPoint(event.clientX, event.clientY));
 	}, { passive: false });
 	viewport.addEventListener("keydown", event => {
+		if (onTap && (event.key === "Enter" || event.key === " ")) {
+			event.preventDefault();
+			if (!event.repeat) onTap();
+			return;
+		}
 		const factor = { "+": 1.2, "=": 1.2, "-": 1 / 1.2, "0": null }[event.key];
 		if (factor === undefined || event.ctrlKey || event.metaKey || event.altKey) return;
 		event.preventDefault();
@@ -241,21 +259,37 @@ function enableChordSheetGestures(viewport, zoomAt) {
 
 	let drag;
 	viewport.addEventListener("pointerdown", event => {
-		if (event.pointerType !== "mouse" || event.button !== 0
-			|| (viewport.scrollWidth <= viewport.clientWidth && viewport.scrollHeight <= viewport.clientHeight)) return;
-		event.preventDefault();
-		viewport.focus({ preventScroll: true });
-		viewport.setPointerCapture(event.pointerId);
+		if (event.isPrimary) suppressClick = false;
+		if (event.pointerType !== "mouse" || event.button !== 0) return;
+		const canPan = viewport.scrollWidth > viewport.clientWidth || viewport.scrollHeight > viewport.clientHeight;
+		if (canPan) {
+			event.preventDefault();
+			viewport.focus({ preventScroll: true });
+			viewport.setPointerCapture(event.pointerId);
+		}
 		drag = {
 			id: event.pointerId, start: localPoint(event.clientX, event.clientY),
-			left: viewport.scrollLeft, top: viewport.scrollTop
+			left: viewport.scrollLeft, top: viewport.scrollTop, canPan
 		};
 	});
 	viewport.addEventListener("pointermove", event => {
 		if (drag?.id !== event.pointerId) return;
 		const point = localPoint(event.clientX, event.clientY);
-		viewport.scrollLeft = drag.left + drag.start.x - point.x;
-		viewport.scrollTop = drag.top + drag.start.y - point.y;
+		const x = drag.start.x - point.x;
+		const y = drag.start.y - point.y;
+		if (Math.hypot(x, y) > 4) suppressClick = true;
+		if (drag.canPan) {
+			viewport.scrollLeft = drag.left + x;
+			viewport.scrollTop = drag.top + y;
+		}
 	});
-	viewport.addEventListener("lostpointercapture", () => { drag = undefined; });
+	function endDrag() { drag = undefined; }
+	viewport.addEventListener("pointerup", endDrag);
+	viewport.addEventListener("pointercancel", endDrag);
+	viewport.addEventListener("lostpointercapture", endDrag);
+	if (onTap) {
+		viewport.addEventListener("click", event => {
+			if (!suppressClick || event.detail === 0) onTap();
+		});
+	}
 }

@@ -585,12 +585,12 @@ async function showChords(song) {
 			chordSheetResizeObserver.disconnect();
 			displayed.replaceWith(next);
 			displayed = next;
-			chordSheetResizeObserver = fitChordSheet(popup, displayed, { initialZoom });
+			chordSheetResizeObserver = fitChordSheet(popup, displayed, { initialZoom, allowFocusMode: true });
 			displayed.scrollTo(scrollLeft, scrollTop);
 		});
 		body.replaceChildren(viewport, controls);
 		chordSheetResizeObserver?.disconnect();
-		chordSheetResizeObserver = fitChordSheet(popup, viewport);
+		chordSheetResizeObserver = fitChordSheet(popup, viewport, { allowFocusMode: true });
 		viewport.focus({ preventScroll: true });
 	} catch (error) {
 		if (!status.isConnected) return;

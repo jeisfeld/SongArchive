@@ -22,6 +22,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -82,6 +83,52 @@ class ChordSheetTest {
         )
         assertFalse(layout.hasVisualOverflow)
         assertEquals(text.length, layout.getLineEnd(0))
+    }
+
+    @Test
+    fun hidingAsidesRemovesTheirWidthAndKeepsTheMainText() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val density = Density(1f)
+        val measurer = TextMeasurer(createFontFamilyResolver(context), density, LayoutDirection.Ltr)
+        val sheet = ChordSheet(
+            AnnotatedString("Rehearsal"),
+            ChordSheetHeadingDetails(emptyList(), emptyList()),
+            listOf(
+                ChordSheetLine("chords", AnnotatedString("Am"), "Pitch guide ".repeat(10), "pitch", null),
+                ChordSheetLine("lyrics", AnnotatedString("Morning river"), "2x", "", null),
+                ChordSheetLine("note", AnnotatedString("Sing softly"), "", "", true)
+            )
+        )
+        val focused = sheet.forFocusMode()
+
+        assertEquals(listOf("", "", ""), focused.lines.map { it.aside })
+        assertEquals(sheet.lines.map { it.text }, focused.lines.map { it.text })
+        assertEquals(true, focused.lines.last().paragraphStart)
+        assertTrue(measureChordSheetWidth(focused, measurer, density, 1f) <
+            measureChordSheetWidth(sheet, measurer, density, 1f))
+    }
+
+    @Test
+    fun focusModeHidesMarkedTitleCommentsAndHeadingDetails() {
+        val markup = """
+            {
+                "version": 1,
+                "title": "Morning [alternate] River (live) [translation]",
+                "details": ["Ada Example", "Capo 2"],
+                "headingRuns": [[
+                    {"text": "Morning"}, {"text": " [alternate]", "tone": "comment"},
+                    {"text": " River (live)"}, {"text": " [translation]", "tone": "comment"}
+                ]],
+                "lines": [{"kind": "chords", "runs": [{"text": "Am"}]}]
+            }
+        """.trimIndent()
+        val sheet = requireNotNull(ChordSheet.parse(markup))
+        val focused = sheet.forFocusMode()
+
+        assertEquals("Morning River (live)", focused.title.text)
+        assertEquals(ChordSheetHeadingDetails(emptyList(), emptyList()), focused.headingDetails)
+        assertEquals("Morning [alternate] River (live) [translation]", sheet.title.text)
+        assertEquals(listOf("Capo 2"), sheet.headingDetails.capo)
     }
 
     @Test

@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -65,6 +66,7 @@ import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 private val chordLineKinds = setOf("chords", "lyrics", "note", "pitch")
+private const val headingCommentTag = "headingComment"
 
 internal data class ChordSheet(
     val title: AnnotatedString,
@@ -133,9 +135,11 @@ private fun readHeadingText(text: String, runs: JSONArray?): AnnotatedString {
             val run = runs.optJSONObject(index)
             val part = run?.optString("text").orEmpty()
             if (run?.optString("tone") == "comment") {
+                pushStringAnnotation(headingCommentTag, "comment")
                 withStyle(SpanStyle(color = chordSheetColor("comment"), fontWeight = FontWeight.Normal)) {
                     append(part)
                 }
+                pop()
             } else {
                 append(part)
             }
@@ -207,47 +211,74 @@ private val chordColumnGap = 16.dp
 private val chordLyricOverlap = 3.dp
 private val chordNoteParagraphGap = 11.dp
 
+internal fun ChordSheet.forFocusMode(): ChordSheet {
+    val comments = title.getStringAnnotations(headingCommentTag, 0, title.length)
+    val focusedTitle = if (comments.isEmpty()) title else buildAnnotatedString {
+        var start = 0
+        for (comment in comments) {
+            append(title, start, comment.start)
+            start = comment.end
+        }
+        append(title, start, title.length)
+    }
+    return copy(
+        title = focusedTitle,
+        headingDetails = ChordSheetHeadingDetails(emptyList(), emptyList()),
+        lines = lines.map { line -> if (line.aside.isEmpty()) line else line.copy(aside = "") }
+    )
+}
+
 @Composable
-internal fun ChordSheetContent(sheet: ChordSheet, onLandscapeSheet: (Boolean) -> Unit) {
+internal fun ChordSheetContent(sheet: ChordSheet, showControls: Boolean, onLandscapeSheet: (Boolean) -> Unit) {
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
+    val focusedSheet = remember(sheet) { sheet.forFocusMode() }
+    val displayedSheet = if (showControls) sheet else focusedSheet
     val naturalWidth = remember(sheet, measurer, density) {
         measureChordSheetWidth(sheet, measurer, density, 1f)
     }
+    val displayedWidth = remember(displayedSheet, naturalWidth, measurer, density) {
+        if (showControls) naturalWidth else measureChordSheetWidth(displayedSheet, measurer, density, 1f)
+    }
     val hasNotes = sheet.lines.any { it.kind == "note" }
     val sidePadding = dimensionResource(R.dimen.chord_sheet_side_padding)
-    val topPadding = 48.dp
     val bottomPadding = dimensionResource(R.dimen.chord_sheet_bottom_padding)
+    val topPadding = if (showControls) 48.dp else bottomPadding
 
     SubcomposeLayout(Modifier.fillMaxSize()) { constraints ->
-        val naturalPageWidth = naturalWidth.toDp()
-        val natural = subcompose("natural") { ChordSheetPage(sheet, naturalPageWidth, 1f) }
+        val natural = subcompose("natural") { ChordSheetPage(sheet, naturalWidth.toDp(), 1f) }
             .single().measure(Constraints.fixedWidth(naturalWidth))
+        val displayed = if (showControls) natural else subcompose("focused") {
+            ChordSheetPage(displayedSheet, displayedWidth.toDp(), 1f)
+        }.single().measure(Constraints.fixedWidth(displayedWidth))
         val window = IntSize(constraints.maxWidth, constraints.maxHeight)
         val horizontalPadding = 2 * sidePadding.roundToPx()
         val verticalPadding = topPadding.roundToPx() + bottomPadding.roundToPx()
         val fit = chordSheetFit(
-            sheet = IntSize(natural.width, natural.height),
+            sheet = IntSize(displayed.width, displayed.height),
             window = window,
             horizontalPadding = horizontalPadding,
             verticalPadding = verticalPadding,
-            hasNotes = hasNotes
+            hasNotes = hasNotes,
+            landscape = natural.width > natural.height
         )
         val availableWidth = fit.viewport.width - horizontalPadding - 2
         // Keep an intentionally oversized sheet pannable when the scale floor determines its size.
-        val widthLimit = availableWidth.takeIf { it > 1 && fit.scale <= it.toFloat() / naturalWidth }
+        val widthLimit = availableWidth.takeIf { it > 1 && fit.scale <= it.toFloat() / displayedWidth }
         val (fittedScale, fittedWidth) = fitChordSheetWidth(fit.scale, widthLimit) { scale ->
-            if (scale == 1f) naturalWidth else measureChordSheetWidth(sheet, measurer, density, scale)
+            if (scale == 1f) displayedWidth else measureChordSheetWidth(displayedSheet, measurer, density, scale)
         }
         val landscapeHeight = if (fit.landscape) fit.viewport.height - verticalPadding else 0
         val page = subcompose("fitted") {
             LaunchedEffect(fit.landscape) { onLandscapeSheet(fit.landscape) }
-            PannableChordSheet(
-                sheet, fittedWidth.toDp(), fit.copy(scale = fittedScale), landscapeHeight,
-                Modifier.padding(
-                    start = sidePadding, end = sidePadding, top = topPadding, bottom = bottomPadding
+            key(showControls) {
+                PannableChordSheet(
+                    displayedSheet, fittedWidth.toDp(), fit.copy(scale = fittedScale), landscapeHeight,
+                    Modifier.padding(
+                        start = sidePadding, end = sidePadding, top = topPadding, bottom = bottomPadding
+                    )
                 )
-            )
+            }
         }.single().measure(Constraints.fixed(fit.viewport.width, fit.viewport.height))
 
         layout(window.width, window.height) {
@@ -383,9 +414,9 @@ internal fun chordSheetFit(
     window: IntSize,
     horizontalPadding: Int,
     verticalPadding: Int,
-    hasNotes: Boolean = false
+    hasNotes: Boolean = false,
+    landscape: Boolean = sheet.width > sheet.height
 ): ChordSheetFit {
-    val landscape = sheet.width > sheet.height
     val sideways = landscape && window.width < window.height
     val viewport = if (sideways) IntSize(window.height, window.width) else window
     val widthScale = (viewport.width - horizontalPadding - 2).toFloat() / sheet.width
@@ -510,7 +541,11 @@ private fun ChordSheetHeading(sheet: ChordSheet, width: Dp, scale: Float) {
         val titleWidth = measurer.measure(sheet.title, baseTitleStyle, softWrap = false).size.width
         val creditsWidth = measurer.measure(creditText, baseDetailsStyle, softWrap = false).size.width
         val capoWidth = measurer.measure(capoText, baseDetailsStyle, softWrap = false).size.width
-        val gaps = if (capoText.isEmpty()) 1 else 2
+        val gaps = when {
+            capoText.isNotEmpty() -> 2
+            creditText.isNotEmpty() -> 1
+            else -> 0
+        }
         val needed = titleWidth + creditsWidth + capoWidth + gaps * baseGap.roundToPx()
         fitChordTextScale(width.roundToPx(), needed)
     }
@@ -524,9 +559,7 @@ private fun ChordSheetHeading(sheet: ChordSheet, width: Dp, scale: Float) {
             maxLines = 1,
             softWrap = false
         )
-        if (creditText.isEmpty()) {
-            Spacer(Modifier.weight(1f))
-        } else {
+        if (creditText.isNotEmpty()) {
             Text(
                 creditText,
                 Modifier.weight(1f).alignByBaseline(),
@@ -536,6 +569,8 @@ private fun ChordSheetHeading(sheet: ChordSheet, width: Dp, scale: Float) {
                 maxLines = 1,
                 softWrap = false
             )
+        } else if (capoText.isNotEmpty()) {
+            Spacer(Modifier.weight(1f))
         }
         if (capoText.isNotEmpty()) {
             Text(

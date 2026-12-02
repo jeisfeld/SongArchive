@@ -21,6 +21,22 @@
 	}
 }
 
+.chord-sheet-focused {
+	padding-top: 1rem;
+}
+
+@media (max-width: 599px), (max-height: 599px) {
+	.chord-sheet-focused {
+		padding-top: 0.25rem;
+	}
+}
+
+.chord-sheet-focused .chord-sheet-aside,
+.chord-sheet-focused header :is(.chord-sheet-credits, .chord-sheet-capo, .chord-sheet-tone-comment),
+#popup:has(.chord-sheet-focused) :is(.chord-transpose-controls, .popup-close) {
+	display: none;
+}
+
 .chord-sheet-sideways {
 	top: 50%;
 	left: 50%;

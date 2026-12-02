@@ -42,6 +42,17 @@ class ChordSheetFitTest {
     }
 
     @Test
+    fun focusedSheetUsesTheFreedSpaceAndKeepsItsLandscapeOrientation() {
+        val window = IntSize(420, 1000)
+        val full = chordSheetFit(IntSize(860, 400), window, 16, 52)
+        val focused = chordSheetFit(IntSize(384, 400), window, 16, 8, landscape = full.landscape)
+
+        assertTrue(focused.sideways)
+        assertEquals(full.viewport, focused.viewport)
+        assertTrue(focused.scale > full.scale)
+    }
+
+    @Test
     fun fittedWidthUsesActualMeasurementsWhenGlyphWidthsRoundDifferently() {
         val (scale, width) = fitChordSheetWidth(1f, 400) { if (it >= 0.9f) 430 else 380 }
 

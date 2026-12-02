@@ -243,6 +243,54 @@ test('the chord button uses enabled text or falls back to the existing image', a
     await expect(chords('Y001')).toHaveCount(0);
 });
 
+test('clicking the chord sheet hides controls and asides and refits the text', async ({ page }) => {
+    await page.addInitScript(() => {
+        Element.prototype.requestFullscreen = () => Promise.resolve();
+    });
+    await page.setViewportSize({ width: 900, height: 420 });
+    await page.route('**/search.php?q=0012a', async route => {
+        if (route.request().method() !== 'GET') return route.continue();
+        const response = await route.fetch();
+        const songs = await response.json();
+        const sheet = JSON.parse(songs[0].chordmarkup);
+        sheet.lines = [
+            { kind: 'chords', runs: [{ text: 'Am      Dm' }], aside: 'Long pitch reminder '.repeat(5) },
+            { kind: 'lyrics', runs: [{ text: 'Morning river' }], aside: '2x' },
+            { kind: 'note', runs: [{ text: 'Sing softly' }] },
+        ];
+        songs[0].chordmarkup = JSON.stringify(sheet);
+        await route.fulfill({ response, json: songs });
+    });
+    await page.goto('/?q=0012a');
+    await page.getByRole('button', { name: 'View chords' }).click();
+    await page.getByRole('button', { name: 'Transpose up', exact: true }).click();
+
+    const viewport = page.locator('.chord-sheet-viewport');
+    const fontSize = () => viewport.locator('article').evaluate(element => parseFloat(getComputedStyle(element).fontSize));
+    const controls = page.locator('.chord-transpose-controls');
+    const close = page.locator('#popup .popup-close');
+    const asides = viewport.locator('.chord-sheet-aside');
+    await expect(asides.first()).toBeVisible();
+    await expect(asides.last()).toBeVisible();
+    const originalSize = await fontSize();
+
+    await viewport.click({ position: { x: 120, y: 180 } });
+    await expect(controls).toBeHidden();
+    await expect(close).toBeHidden();
+    await expect(asides.first()).toBeHidden();
+    await expect(asides.last()).toBeHidden();
+    await expect(viewport.locator('.chord-sheet-note')).toHaveText('Sing softly');
+    await expect(viewport.locator('.chord-sheet-lyrics .chord-sheet-main')).toHaveText('Morning river');
+    await expect.poll(fontSize).toBeGreaterThan(originalSize);
+
+    await viewport.press('Space');
+    await expect(controls).toBeVisible();
+    await expect(controls.locator('output')).toHaveText('+1');
+    await expect(close).toBeVisible();
+    await expect(asides.first()).toBeVisible();
+    await expect.poll(fontSize).toBeCloseTo(originalSize);
+});
+
 test('transpose cycles and keeps chord columns aligned with every lyric line', async ({ page }) => {
     await page.addInitScript(() => {
         Element.prototype.requestFullscreen = () => Promise.resolve();
@@ -654,6 +702,15 @@ test.describe('admin', () => {
         await page.mouse.wheel(0, -200);
         await page.keyboard.up('Control');
         await expect.poll(fontSize).toBeGreaterThan(initialSize * 1.3);
+        await expect(viewport).not.toHaveClass(/chord-sheet-focused/);
+
+        await session.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 2 });
+        await touch('touchStart', [195]);
+        await touch('touchEnd', []);
+        await expect(viewport).toHaveClass(/chord-sheet-sideways.*chord-sheet-focused/);
+        await touch('touchStart', [195]);
+        await touch('touchEnd', []);
+        await expect(viewport).not.toHaveClass(/chord-sheet-focused/);
     });
 
     test('the heading shrinks onto one line and renders Word comments in regular gray text', async ({ page }) => {
@@ -696,6 +753,22 @@ test.describe('admin', () => {
         expect(sizes.font).toBeLessThan(sizes.bodyFont);
         expect(sizes.scrollWidth).toBeLessThanOrEqual(sizes.width + 1);
         expect(sizes.commentLines).toBe(1);
+
+        const viewport = page.locator('.chord-sheet-viewport');
+        const title = heading.locator('h2');
+        const credits = heading.locator('.chord-sheet-credits');
+        const capo = heading.locator('.chord-sheet-capo');
+        await viewport.press('Enter');
+        await expect(title).toHaveText('Morning River', { useInnerText: true });
+        await expect(titleComment).toBeHidden();
+        await expect(credits).toBeHidden();
+        await expect(capo).toBeHidden();
+        await expect(heading).toHaveCSS('font-size', await viewport.locator('article').evaluate(el => getComputedStyle(el).fontSize));
+
+        await viewport.press('Enter');
+        await expect(titleComment).toBeVisible();
+        await expect(credits).toBeVisible();
+        await expect(capo).toBeVisible();
     });
 
     test('additional text fits one line and adds space only at paragraph boundaries', async ({ page }) => {

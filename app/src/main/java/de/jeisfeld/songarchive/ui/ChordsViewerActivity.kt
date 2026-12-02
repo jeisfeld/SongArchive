@@ -209,7 +209,7 @@ private fun ChordsViewerScreen(
     onClose: () -> Unit
 ) {
     var showMeaningsPopup by remember { mutableStateOf(false) }
-    var showButtons by remember { mutableStateOf(displayStyle == DisplayStyle.STANDARD) }
+    var showButtons by rememberSaveable(displayStyle) { mutableStateOf(displayStyle == DisplayStyle.STANDARD) }
     var semitones by rememberSaveable(song?.id) { mutableIntStateOf(0) }
     val displayedSheet = remember(sheet, semitones) { sheet?.transpose(semitones) }
     val contentInsets = if (sheet != null) Modifier.windowInsetsPadding(WindowInsets.displayCutout) else Modifier
@@ -228,7 +228,7 @@ private fun ChordsViewerScreen(
                 }
         ) {
             if (displayedSheet != null) {
-                ChordSheetContent(displayedSheet, onLandscapeSheet)
+                ChordSheetContent(displayedSheet, showButtons, onLandscapeSheet)
             } else if (imageSource != null) {
                 ChordsImageContent(imageSource, onClose)
             }
