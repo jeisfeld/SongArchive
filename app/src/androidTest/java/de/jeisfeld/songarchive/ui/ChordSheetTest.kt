@@ -86,6 +86,20 @@ class ChordSheetTest {
     }
 
     @Test
+    fun shortChordRowsUseTheSmallerMinimumWidth() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val density = Density(1f)
+        val measurer = TextMeasurer(createFontFamilyResolver(context), density, LayoutDirection.Ltr)
+        val sheet = ChordSheet(
+            AnnotatedString("Short song"),
+            ChordSheetHeadingDetails(emptyList(), emptyList()),
+            listOf(ChordSheetLine("chords", AnnotatedString("Am"), "", "", null))
+        )
+
+        assertEquals(192, measureChordSheetWidth(sheet, measurer, density, 1f))
+    }
+
+    @Test
     fun hidingAsidesRemovesTheirWidthAndKeepsTheMainText() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val density = Density(1f)

@@ -59,7 +59,7 @@
 .chord-sheet {
 	flex: none;
 	width: max-content;
-	min-width: 24em;
+	min-width: 12em;
 	margin: auto;
 	font-size: 1rem;
 	line-height: 1.35;

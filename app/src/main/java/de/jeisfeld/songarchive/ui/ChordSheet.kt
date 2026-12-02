@@ -311,7 +311,7 @@ internal fun measureChordSheetWidth(sheet: ChordSheet, measurer: TextMeasurer, d
     with(density) {
         val rowStyle = chordRowStyle.scaled(density, scale)
         val asideStyle = chordAsideStyle.scaled(density, scale)
-        val minWidth = ceil(24 * rowStyle.fontSize.toPx()).toInt()
+        val minWidth = ceil(12 * rowStyle.fontSize.toPx()).toInt()
         val columnGap = (chordColumnGap * scale).roundToPx()
         val widestRow = sheet.lines.maxOf { line ->
             val mainWidth = if (line.kind == "note") 0 else {
@@ -369,13 +369,15 @@ private fun PannableChordSheet(
                 }
             }
             .semantics {
+                val scrollWidth = { (pageSize.width * transform.scale - viewportSize.width).coerceAtLeast(0f) }
+                val scrollHeight = { (pageSize.height * transform.scale - viewportSize.height).coerceAtLeast(0f) }
                 horizontalScrollAxisRange = ScrollAxisRange(
-                    value = { (-transform.origin(pageSize, viewportSize, fittedArea).x).coerceAtLeast(0f) },
-                    maxValue = { (pageSize.width * transform.scale - viewportSize.width).coerceAtLeast(0f) }
+                    value = { (-transform.origin(pageSize, viewportSize, fittedArea).x).coerceIn(0f, scrollWidth()) },
+                    maxValue = scrollWidth
                 )
                 verticalScrollAxisRange = ScrollAxisRange(
-                    value = { (-transform.origin(pageSize, viewportSize, fittedArea).y).coerceAtLeast(0f) },
-                    maxValue = { (pageSize.height * transform.scale - viewportSize.height).coerceAtLeast(0f) }
+                    value = { (-transform.origin(pageSize, viewportSize, fittedArea).y).coerceIn(0f, scrollHeight()) },
+                    maxValue = scrollHeight
                 )
                 scrollBy { x, y ->
                     val previous = transform.origin(pageSize, viewportSize, fittedArea)
@@ -402,8 +404,7 @@ private fun PannableChordSheet(
 
 internal data class ChordSheetTransform(val scale: Float = 1f, private val offset: Offset? = null) {
     fun origin(page: IntSize, viewport: IntSize, fittedArea: IntRect = viewport.fullArea()): Offset {
-        if (offset != null) return boundOrigin(offset, page, viewport, scale)
-        return Offset(
+        return offset ?: Offset(
             fittedArea.left + (fittedArea.width - page.width).coerceAtLeast(0) / 2f,
             fittedArea.top + (fittedArea.height - page.height).coerceAtLeast(0) / 2f
         )
@@ -413,17 +414,9 @@ internal data class ChordSheetTransform(val scale: Float = 1f, private val offse
         page: IntSize, viewport: IntSize, centroid: Offset, pan: Offset, zoom: Float,
         fittedArea: IntRect = viewport.fullArea()
     ): ChordSheetTransform {
-        val nextScale = (scale * zoom).coerceIn(0.5f, 5f)
+        val nextScale = (scale * zoom).coerceIn(0.5f, 10f)
         val nextOrigin = centroid + pan + (origin(page, viewport, fittedArea) - centroid) * (nextScale / scale)
-        return ChordSheetTransform(nextScale, boundOrigin(nextOrigin, page, viewport, nextScale))
-    }
-
-    private fun boundOrigin(origin: Offset, page: IntSize, viewport: IntSize, scale: Float): Offset {
-        fun coordinate(offset: Float, space: Float): Float = if (space >= 0) space / 2 else offset.coerceIn(space, 0f)
-        return Offset(
-            coordinate(origin.x, viewport.width - page.width * scale),
-            coordinate(origin.y, viewport.height - page.height * scale)
-        )
+        return ChordSheetTransform(nextScale, nextOrigin)
     }
 }
 

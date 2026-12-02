@@ -26,7 +26,7 @@ class ChordSheetFitTest {
     }
 
     @Test
-    fun fitUsesCutoutSafeWidthWhileZoomAndPanCanReachTheScreenEdges() {
+    fun fitUsesCutoutSafeWidthWhileZoomedSheetCanMovePastTheScreenEdges() {
         val window = IntSize(1000, 600)
         val cutoutSafeArea = IntRect(80, 0, 1000, 600)
         val fit = chordSheetFit(IntSize(1000, 200), window, 20, 56, cutoutSafeArea = cutoutSafeArea)
@@ -41,8 +41,8 @@ class ChordSheetFitTest {
         val zoomed = initial.update(page, window, Offset(500f, 300f), Offset.Zero, 2f, fittedArea)
         val leftEdge = zoomed.update(page, window, Offset.Zero, Offset(2000f, 0f), 1f, fittedArea)
         val rightEdge = zoomed.update(page, window, Offset.Zero, Offset(-2000f, 0f), 1f, fittedArea)
-        assertEquals(0f, leftEdge.origin(page, window, fittedArea).x, 0.001f)
-        assertEquals(1000f - 898f * 2, rightEdge.origin(page, window, fittedArea).x, 0.001f)
+        assertEquals(1682f, leftEdge.origin(page, window, fittedArea).x, 0.001f)
+        assertEquals(-2318f, rightEdge.origin(page, window, fittedArea).x, 0.001f)
     }
 
     @Test
@@ -103,7 +103,7 @@ class ChordSheetFitTest {
     }
 
     @Test
-    fun zoomKeepsTheSheetUnderThePinchAndPansToEachEdge() {
+    fun zoomKeepsTheSheetUnderThePinchAndPansFreely() {
         val transform = ChordSheetTransform()
         val size = IntSize(400, 240)
         val centroid = Offset(100f, 60f)
@@ -111,14 +111,14 @@ class ChordSheetFitTest {
 
         assertEquals(2f, zoomed.scale, 0.001f)
         assertEquals(Offset(-85f, -50f), zoomed.origin(size, size))
-        assertEquals(Offset(-400f, -240f),
+        assertEquals(Offset(-1085f, -1050f),
             zoomed.update(size, size, centroid, Offset(-1000f, -1000f), 1f).origin(size, size))
-        assertEquals(Offset.Zero,
+        assertEquals(Offset(915f, 950f),
             zoomed.update(size, size, centroid, Offset(1000f, 1000f), 1f).origin(size, size))
     }
 
     @Test
-    fun aTallSheetCanPanAtFitAndRecentersHorizontallyWhenZoomingBackOut() {
+    fun zoomingBackOutKeepsTheManualPositionOfATallSheet() {
         val page = IntSize(300, 700)
         val viewport = IntSize(400, 500)
         val center = Offset(200f, 250f)
@@ -126,22 +126,24 @@ class ChordSheetFitTest {
         val scrolled = transform.update(page, viewport, center, Offset(-200f, -100f), 1f)
 
         assertEquals(Offset(50f, 0f), transform.origin(page, viewport))
-        assertEquals(Offset(50f, -100f), scrolled.origin(page, viewport))
-        val zoomed = scrolled.update(page, viewport, center, Offset.Zero, 10f)
-        assertEquals(5f, zoomed.scale, 0.001f)
-        val fitted = zoomed.update(page, viewport, center, Offset.Zero, 0.2f)
+        assertEquals(Offset(-150f, -100f), scrolled.origin(page, viewport))
+        val zoomed = scrolled.update(page, viewport, center, Offset.Zero, 12f)
+        assertEquals(10f, zoomed.scale, 0.001f)
+        val fitted = zoomed.update(page, viewport, center, Offset.Zero, 0.1f)
         assertEquals(1f, fitted.scale, 0.001f)
         assertEquals(scrolled.origin(page, viewport), fitted.origin(page, viewport))
     }
 
     @Test
-    fun pinchingInCanShrinkBelowTheFittedSize() {
+    fun shrinkingBelowTheFittedSizeKeepsThePinchAnchorAndAllowsDragging() {
         val page = IntSize(400, 240)
         val fitted = ChordSheetTransform()
-        val smaller = fitted.update(page, page, Offset(200f, 120f), Offset.Zero, 0.2f)
+        val smaller = fitted.update(page, page, Offset(60f, 40f), Offset.Zero, 0.2f)
 
         assertEquals(0.5f, smaller.scale, 0.001f)
-        assertEquals(Offset(100f, 60f), smaller.origin(page, page))
+        assertEquals(Offset(30f, 20f), smaller.origin(page, page))
+        val moved = smaller.update(page, page, Offset.Zero, Offset(110f, 80f), 1f)
+        assertEquals(Offset(140f, 100f), moved.origin(page, page))
     }
 
     @Test

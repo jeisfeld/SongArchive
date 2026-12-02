@@ -291,6 +291,31 @@ test('clicking the chord sheet hides controls and asides and refits the text', a
     await expect.poll(fontSize).toBeCloseTo(originalSize);
 });
 
+test('short chord sheets can use larger text when the viewport has room', async ({ page }) => {
+    await page.addInitScript(() => {
+        Element.prototype.requestFullscreen = () => Promise.resolve();
+    });
+    await page.setViewportSize({ width: 580, height: 420 });
+    await page.route('**/search.php?q=0012a', async route => {
+        if (route.request().method() !== 'GET') return route.continue();
+        const response = await route.fetch();
+        const songs = await response.json();
+        const sheet = JSON.parse(songs[0].chordmarkup);
+        sheet.title = 'Short song';
+        sheet.details = [];
+        sheet.lines = [{ kind: 'chords', runs: [{ text: 'Am' }] }];
+        songs[0].chordmarkup = JSON.stringify(sheet);
+        await route.fulfill({ response, json: songs });
+    });
+    await page.goto('/?q=0012a');
+    await page.getByRole('button', { name: 'View chords' }).click();
+
+    const viewport = page.locator('.chord-sheet-viewport');
+    const fontSize = () => viewport.locator('article').evaluate(element => parseFloat(getComputedStyle(element).fontSize));
+    await expect.poll(fontSize).toBeGreaterThan(40);
+    await expect.poll(() => viewport.evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0);
+});
+
 test('transpose cycles and keeps chord columns aligned with every lyric line', async ({ page }) => {
     await page.addInitScript(() => {
         Element.prototype.requestFullscreen = () => Promise.resolve();
@@ -602,6 +627,7 @@ test.describe('admin', () => {
             const response = await route.fetch();
             const songs = await response.json();
             const sheet = JSON.parse(songs[0].chordmarkup);
+            sheet.lines[0].runs = [{ text: '    Am         G             C          F' }];
             sheet.lines.push(...sheet.lines);
             songs[0].chordmarkup = JSON.stringify(sheet);
             await route.fulfill({ response, json: songs });

@@ -86,6 +86,7 @@ The song body preserves line breaks and underlining. Alternate chords use sky bl
 Right-hand annotations use smaller text, with golden yellow for pitch hints.
 The viewer opens the sheet fitted to the available area. Pinch to enlarge it or
 shrink it to half the fitted size, and drag to move around the sheet.
+On Android, the sheet can be dragged past the screen edges at any zoom level.
 On the website, you can also drag with the mouse and use Ctrl plus the mouse
 wheel to zoom. With the sheet focused, `+` and `-` change the zoom and `0`
 returns to the fitted size.
