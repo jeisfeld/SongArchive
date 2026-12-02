@@ -257,6 +257,10 @@ body.no-scroll {
 	color: var(--text-color);
 }
 
+.viewer-toolbar .meanings-control:not(:first-child) {
+	margin-inline-start: 4px;
+}
+
 .font-controls {
 	max-width: calc(100% - 58px);
 	flex-wrap: wrap;

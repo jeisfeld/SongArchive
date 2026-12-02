@@ -52,18 +52,44 @@ test('a shared song link initializes search and opens lyrics, meanings and chord
     await expect(lyrics).toBeVisible();
     await expect(lyrics).toHaveText('Morning riverCarry me home');
     await expect(lyrics.locator('br')).toHaveCount(1);
-    await page.locator('#show-meanings-btn').click();
-    await expect(page.getByText('A fictional translation')).toBeVisible();
-    await page.locator('#close-modal').click();
+    const showMeanings = async toolbar => {
+        const info = toolbar.getByRole('button', { name: 'Song meanings' });
+        await expect(toolbar.getByRole('button').last()).toHaveAccessibleName('Song meanings');
+        await expect(info).toHaveCSS('margin-inline-start', '4px');
+        const close = page.locator('#popup .popup-close');
+        expect((await info.boundingBox()).x).toBeLessThan((await close.boundingBox()).x);
+        await info.click();
+        await expect(page.getByText('A fictional translation')).toBeVisible();
+        await page.locator('#close-modal').click();
+    };
+    await showMeanings(page.locator('#font-controls'));
+    await expect(lyrics).toBeVisible();
     await page.locator('#popup .popup-close').click();
     await expect(page.locator('#popup')).toBeHidden();
 
     await page.getByRole('button', { name: 'View chords', exact: true }).click();
-    await expect(page.locator('.chord-sheet h2')).toHaveText('Morning River');
+    const chordHeading = page.locator('.chord-sheet h2');
+    await expect(chordHeading).toHaveText('Morning River');
+    await showMeanings(page.locator('.chord-transpose-controls'));
+    await expect(chordHeading).toBeVisible();
     await page.locator('#popup .popup-close').click();
 
     await page.getByRole('button', { name: 'Clear search' }).click();
     await expect(resultIds(page)).toHaveText(publicSongIds);
+});
+
+test('an image chord sheet shows linked song meanings', async ({ page }) => {
+    await page.route('**/search.php?q=0011', async route => {
+        const response = await route.fetch();
+        const songs = await response.json();
+        songs[0].meanings = [{ title: 'Image context', meaning: "A singer's explanation" }];
+        await route.fulfill({ response, json: songs });
+    });
+    await page.goto('/?q=0011');
+    await page.getByRole('button', { name: 'View chords', exact: true }).click();
+    await expect(page.locator('#popup-image')).toBeVisible();
+    await page.getByRole('button', { name: 'Song meanings' }).click();
+    await expect(page.getByText("A singer's explanation")).toBeVisible();
 });
 
 test('lyrics use the chord toolbar styling and keep the controls visible until tapped', async ({ page }) => {

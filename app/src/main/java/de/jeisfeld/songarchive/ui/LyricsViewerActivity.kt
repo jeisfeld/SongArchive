@@ -44,6 +44,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import de.jeisfeld.songarchive.db.AppDatabase
 import de.jeisfeld.songarchive.audio.EXTRA_AUDIO_QUEUE
+import de.jeisfeld.songarchive.db.Meaning
 import de.jeisfeld.songarchive.db.Song
 import de.jeisfeld.songarchive.db.SongViewModel
 import de.jeisfeld.songarchive.network.ClientMode
@@ -161,6 +162,14 @@ fun LyricsViewerScreen(
     val isLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
 
     var currentSong by remember { mutableStateOf(song) }
+    val songId = currentSong?.id
+    var meanings by remember(songId) { mutableStateOf(emptyList<Meaning>()) }
+    var showMeaningsPopup by remember(songId) { mutableStateOf(false) }
+    LaunchedEffect(songId, viewModel) {
+        if (songId != null && viewModel != null) {
+            meanings = withContext(Dispatchers.IO) { viewModel.getMeaningsForSong(songId) }
+        }
+    }
     var lyricsState by remember { mutableStateOf(lyrics) }
     var lyricsShortState by remember { mutableStateOf(lyricsShort) }
     var lyricsPageOverride by remember { mutableStateOf<String?>(null) }
@@ -311,8 +320,8 @@ fun LyricsViewerScreen(
                 song = currentSong,
                 audioQueue = audioQueue,
                 displayStyle = displayStyle,
-                meanings = emptyList(),
-                onShowMeaningChange = { },
+                meanings = meanings,
+                onShowMeaningChange = { showMeaningsPopup = it },
                 onDisplayLyricsPage = { lyricsPageOverride = it },
                 onClose = onClose,
                 onEditSong = if (viewModel != null && currentSong != null) {
@@ -329,6 +338,9 @@ fun LyricsViewerScreen(
                     null
                 }
             )
+            if (showMeaningsPopup) {
+                SongMeaningsPopup(meanings) { showMeaningsPopup = false }
+            }
         }
     }
 

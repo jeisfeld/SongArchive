@@ -118,7 +118,7 @@ fun ViewerControlButtons(
                 listOf(null as String?) + it.split('|').map { part -> part.trim() }
             } ?: emptyList()
             Column(horizontalAlignment = Alignment.End) {
-                val rowModifier = if (beforePlayback == null) Modifier else {
+                val rowModifier = if (beforePlayback == null && meanings.isEmpty()) Modifier else {
                     Modifier.horizontalScroll(rememberScrollState(), reverseScrolling = true)
                 }
                 Row(modifier = rowModifier, verticalAlignment = Alignment.CenterVertically) {
@@ -281,30 +281,6 @@ fun ViewerControlButtons(
                         }
                         Spacer(modifier = Modifier.width(dimensionResource(id = R.dimen.spacing_medium)))
                     }
-                    if (!meanings.isEmpty()) {
-                        IconButton(
-                            onClick = { onShowMeaningChange(true) },
-                            modifier = Modifier
-                                .background(
-                                    Brush.verticalGradient(
-                                        listOf(Color.White.copy(alpha = 0.6f), Color.White.copy(alpha = 0.3f))
-                                    ),
-                                    shape = RoundedCornerShape(50)
-                                )
-                                .size(dimensionResource(id = R.dimen.icon_size_large))
-                                .clip(RoundedCornerShape(50))
-                        ) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.ic_info),
-                                contentDescription = "Info",
-                                tint = Color.Black,
-                                modifier = Modifier
-                                    .size(dimensionResource(id = R.dimen.icon_size_small))
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(dimensionResource(id = R.dimen.spacing_medium)))
-                    }
-
                     if (onEditSong != null && song != null) {
                         IconButton(
                             onClick = { onEditSong.invoke(song) },
@@ -321,6 +297,30 @@ fun ViewerControlButtons(
                             Icon(
                                 painter = painterResource(id = R.drawable.ic_edit),
                                 contentDescription = stringResource(id = R.string.edit_song),
+                                tint = Color.Black,
+                                modifier = Modifier
+                                    .size(dimensionResource(id = R.dimen.icon_size_small))
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(dimensionResource(id = R.dimen.spacing_medium)))
+                    }
+
+                    if (meanings.isNotEmpty()) {
+                        IconButton(
+                            onClick = { onShowMeaningChange(true) },
+                            modifier = Modifier
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(Color.White.copy(alpha = 0.6f), Color.White.copy(alpha = 0.3f))
+                                    ),
+                                    shape = RoundedCornerShape(50)
+                                )
+                                .size(dimensionResource(id = R.dimen.icon_size_large))
+                                .clip(RoundedCornerShape(50))
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_info),
+                                contentDescription = stringResource(R.string.show_song_meanings),
                                 tint = Color.Black,
                                 modifier = Modifier
                                     .size(dimensionResource(id = R.dimen.icon_size_small))

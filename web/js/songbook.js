@@ -333,19 +333,6 @@ function showLyrics(id, title, popupid = 'popup') {
 			if (!songs || songs.length === 0 || !songs[0].lyrics) {
 				document.getElementById(popupid + "-body").innerHTML = `<h2>${title}</h2><p>No lyrics available.</p>`;
 			} else {
-				let meaningsButton = '';
-				if (songs[0].meanings.length > 0) {
-					meaningsButton = `
-						<div class="control-btn-grp">
-					        <button class="control-btn" id="show-meanings-btn" onclick='showMeanings(${JSON.stringify(songs[0].meanings)})'>
-					            <svg width="24" height="24" viewBox="0 0 50 50" fill="black" xmlns="http://www.w3.org/2000/svg">
-					                <path d="M 25 2 C 12.309295 2 2 12.309295 2 25 C 2 37.690705 12.309295 48 25 48 C 37.690705 48 48 37.690705 48 25 C 48 12.309295 37.690705 2 25 2 z M 25 4 C 36.609824 4 46 13.390176 46 25 C 46 36.609824 36.609824 46 25 46 C 13.390176 46 4 36.609824 4 25 C 4 13.390176 13.390176 4 25 4 z M 25 11 A 3 3 0 0 0 22 14 A 3 3 0 0 0 25 17 A 3 3 0 0 0 28 14 A 3 3 0 0 0 25 11 z M 21 21 L 21 23 L 22 23 L 23 23 L 23 36 L 22 36 L 21 36 L 21 38 L 22 38 L 23 38 L 27 38 L 28 38 L 29 38 L 29 36 L 28 36 L 27 36 L 27 21 L 26 21 L 22 21 L 21 21 z"/>
-					            </svg>
-					        </button>
-						</div>
-				    `;
-				}
-
 				document.getElementById(popupid + "-body").innerHTML = `
                     <div class="lyrics-popup-content">
                         <div class="viewer-toolbar font-controls" id="font-controls">
@@ -372,7 +359,6 @@ function showLyrics(id, title, popupid = 'popup') {
 								    </svg>
 								</button>
 							</div>
-							${meaningsButton}
                         </div>
                         <div class="lyrics-content" id="lyrics-content" tabindex="0" aria-keyshortcuts="Enter Space"><div class="lyrics-text"></div></div>
                     </div>
@@ -385,6 +371,7 @@ function showLyrics(id, title, popupid = 'popup') {
 
 			const viewer = document.querySelector(`#${popupid}-body .lyrics-popup-content`);
 			if (viewer) {
+				addMeaningsButton(viewer.querySelector(".font-controls"), songs[0].meanings);
 				setupLyricsControls(viewer);
 				lyricsResizeObservers.set(popupid, observeLyricsLayout(viewer, songs[0]));
 			}
@@ -392,8 +379,24 @@ function showLyrics(id, title, popupid = 'popup') {
 		});
 }
 
+function addMeaningsButton(toolbar, meanings) {
+	if (!meanings?.length) return;
+	const button = document.createElement("button");
+	button.type = "button";
+	button.className = "control-btn meanings-control";
+	button.id = "show-meanings-btn";
+	button.title = texts[userLang].songMeanings;
+	button.setAttribute("aria-label", button.title);
+	button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+		<circle cx="12" cy="12" r="10" stroke="currentColor" fill="none"/>
+		<path d="M12 11v6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+		<circle cx="12" cy="7" r="1"/>
+	</svg>`;
+	button.addEventListener("click", () => showMeanings(meanings));
+	toolbar.append(button);
+}
+
 function showMeanings(meanings) {
-	console.log(meanings);
 	let content = '';
 
 	meanings.forEach(meaning => {
@@ -556,27 +559,35 @@ function autoRotateAndSizeImage() {
 }
 
 async function showChords(song) {
-	if (Number(song.has_chordmarkup) !== 1) {
-		showImage(song.tabfilename);
-		return;
-	}
-
 	const popup = document.getElementById("popup");
 	const body = document.getElementById("popup-body");
-	const status = document.createElement("p");
-	status.setAttribute("role", "status");
-	status.textContent = texts[userLang].chordsLoading;
-	body.replaceChildren(status);
-	popup.style.display = "flex";
-	document.body.classList.add("no-scroll");
-	enterFullscreen();
+	let image;
+	let status;
+	if (Number(song.has_chordmarkup) === 1) {
+		status = document.createElement("p");
+		status.setAttribute("role", "status");
+		status.textContent = texts[userLang].chordsLoading;
+		body.replaceChildren(status);
+		popup.style.display = "flex";
+		document.body.classList.add("no-scroll");
+		enterFullscreen();
+	} else {
+		image = showImage(song.tabfilename);
+		if (!image) return;
+	}
 
+	let meanings;
 	try {
 		const response = await fetch(songSearchUrl(song.id), { cache: "no-store" });
 		if (!response.ok) throw new Error("Chord sheet request failed");
-		const songs = await response.json();
+		const [details] = await response.json();
+		meanings = details?.meanings;
+		if (image) {
+			addImageMeanings(image, meanings);
+			return;
+		}
 		if (!status.isConnected) return;
-		const sheet = JSON.parse(songs[0]?.chordmarkup);
+		const sheet = JSON.parse(details?.chordmarkup);
 		const viewport = renderChordSheet(sheet, {
 			importNotice: isAdminView() ? texts[userLang].chordParagraphsMissing : ""
 		});
@@ -593,14 +604,15 @@ async function showChords(song) {
 			chordSheetResizeObserver = fitChordSheet(popup, displayed, { initialZoom, allowFocusMode: true });
 			displayed.scrollTo(scrollLeft, scrollTop);
 		});
+		addMeaningsButton(controls, meanings);
 		body.replaceChildren(viewport, controls);
 		chordSheetResizeObserver?.disconnect();
 		chordSheetResizeObserver = fitChordSheet(popup, viewport, { allowFocusMode: true });
 		viewport.focus({ preventScroll: true });
 	} catch (error) {
-		if (!status.isConnected) return;
+		if (!status?.isConnected) return;
 		if (song.tabfilename) {
-			showImage(song.tabfilename);
+			addImageMeanings(showImage(song.tabfilename), meanings);
 		} else {
 			status.textContent = texts[userLang].chordsUnavailable;
 		}
@@ -612,7 +624,7 @@ function createChordTransposeControls(onTranspose) {
 	const controls = document.createElement("div");
 	controls.className = "viewer-toolbar chord-transpose-controls";
 	controls.setAttribute("role", "group");
-	controls.setAttribute("aria-label", labels.transposition);
+	controls.setAttribute("aria-label", labels.chordControls);
 
 	const value = document.createElement("output");
 	value.setAttribute("aria-label", labels.transposition);
@@ -642,6 +654,14 @@ function createChordTransposeControls(onTranspose) {
 	return controls;
 }
 
+function addImageMeanings(image, meanings) {
+	if (!image?.isConnected || !meanings?.length) return;
+	const toolbar = document.createElement("div");
+	toolbar.className = "viewer-toolbar";
+	addMeaningsButton(toolbar, meanings);
+	image.after(toolbar);
+}
+
 function showImage(tabfilename, popupid = 'popup') {
 	if (!tabfilename) return;
 
@@ -657,6 +677,7 @@ function showImage(tabfilename, popupid = 'popup') {
 		autoRotateAndSizeImage();
 		enableImageInteractions();
 	}, 50);
+	return document.getElementById("popup-image");
 }
 
 function enableImageInteractions() {
@@ -792,6 +813,8 @@ const texts = {
 		searchBox: "Search...",
 		heilsamelieder: "Circle Songs",
 		viewChords: "View chords",
+		chordControls: "Chord controls",
+		songMeanings: "Song meanings",
 		transposition: "Transposition in semitones",
 		transposeDown: "Transpose down",
 		transposeUp: "Transpose up",
@@ -809,6 +832,8 @@ const texts = {
 		searchBox: "Suchen...",
 		heilsamelieder: "Heilsame Lieder",
 		viewChords: "Akkorde anzeigen",
+		chordControls: "Akkordsteuerung",
+		songMeanings: "Liedbedeutungen",
 		transposition: "Transposition in Halbtönen",
 		transposeDown: "Tiefer transponieren",
 		transposeUp: "Höher transponieren",

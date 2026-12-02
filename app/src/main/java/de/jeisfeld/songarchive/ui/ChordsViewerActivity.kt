@@ -18,27 +18,18 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
@@ -69,7 +60,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -268,51 +258,7 @@ private fun ChordsViewerScreen(
                 )
             }
             if (showMeaningsPopup) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()  // Ensures full-screen grey overlay
-                        .background(Color.Black.copy(alpha = 0.3f))  // Properly covers full screen
-                        .clickable { showMeaningsPopup = false },  // Click outside to close
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .then(contentInsets)
-                            .fillMaxWidth(0.8f)  // 90% of screen width
-                            .wrapContentHeight()  // Allows shrinking for small content
-                            .heightIn(min = 100.dp, max = 0.9f * LocalConfiguration.current.screenHeightDp.dp) // Limits max height to 90% of screen
-                            .background(Color.White, shape = RoundedCornerShape(16.dp))
-                            .border(1.dp, Color.Gray, shape = RoundedCornerShape(16.dp))
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(
-                                    horizontal = dimensionResource(id = R.dimen.spacing_medium),
-                                    vertical = dimensionResource(id = R.dimen.spacing_heading_vertical)
-                                )
-                                .verticalScroll(rememberScrollState()) // Scroll if content is too long
-                        ) {
-
-
-                            // Display meanings
-                            meanings.forEach { meaning ->
-                                Text(
-                                    text = meaning.title,
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(bottom = 8.dp)
-                                )
-
-                                Text(
-                                    text = meaning.meaning,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    modifier = Modifier.padding(bottom = 16.dp)
-                                )
-                            }
-                        }
-                    }
-                }
+                SongMeaningsPopup(meanings, contentInsets) { showMeaningsPopup = false }
             }
         }
     }

@@ -13,6 +13,7 @@
     <string name="save">Save</string>
     <string name="delete">Delete</string>
     <string name="add_song">Add song</string>
+    <string name="show_song_meanings">Song meanings</string>
     <string name="edit_song">Edit song</string>
     <string name="song_title">Title</string>
     <string name="song_lyrics">Lyrics</string>
