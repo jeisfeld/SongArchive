@@ -97,9 +97,10 @@ sheet has keyboard focus.
 
 Phone-sized views use smaller side and bottom margins to give the sheet more
 room. Wide sheets use landscape. Browsers and Android windows that stay in portrait
-rotate the sheet within the viewer. Android accounts for display cutouts when
-fitting the sheet and placing the viewer controls. When a wide sheet has spare
-height, the viewer uses some of it between a lyric line and the next chord line.
+rotate the sheet within the viewer. On Android, the initial fit and the viewer
+controls avoid display cutouts. Zooming and panning can use the full screen.
+When a wide sheet has spare height, the viewer uses some of it between a lyric
+line and the next chord line.
 Long or dense sheets can scroll at the fitted size, with the chord and lyric
 rows moving together.
 

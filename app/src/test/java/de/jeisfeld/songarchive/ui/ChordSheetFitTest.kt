@@ -1,6 +1,7 @@
 package de.jeisfeld.songarchive.ui
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -22,6 +23,37 @@ class ChordSheetFitTest {
         assertTrue(fit.sideways)
         assertEquals(IntSize(840, 390), fit.viewport)
         assertEquals(806f / 400, fit.scale, 0.001f)
+    }
+
+    @Test
+    fun fitUsesCutoutSafeWidthWhileZoomAndPanCanReachTheScreenEdges() {
+        val window = IntSize(1000, 600)
+        val cutoutSafeArea = IntRect(80, 0, 1000, 600)
+        val fit = chordSheetFit(IntSize(1000, 200), window, 20, 56, cutoutSafeArea = cutoutSafeArea)
+        assertEquals(window, fit.viewport)
+        assertEquals(898f / 1000, fit.scale, 0.001f)
+
+        val fittedArea = IntRect(90, 48, 990, 592)
+        val page = IntSize(898, 180)
+        val initial = ChordSheetTransform()
+        assertEquals(Offset(91f, 230f), initial.origin(page, window, fittedArea))
+
+        val zoomed = initial.update(page, window, Offset(500f, 300f), Offset.Zero, 2f, fittedArea)
+        val leftEdge = zoomed.update(page, window, Offset.Zero, Offset(2000f, 0f), 1f, fittedArea)
+        val rightEdge = zoomed.update(page, window, Offset.Zero, Offset(-2000f, 0f), 1f, fittedArea)
+        assertEquals(0f, leftEdge.origin(page, window, fittedArea).x, 0.001f)
+        assertEquals(1000f - 898f * 2, rightEdge.origin(page, window, fittedArea).x, 0.001f)
+    }
+
+    @Test
+    fun rotatingTheSheetMapsThePhysicalCutoutIntoItsFittedArea() {
+        val fit = chordSheetFit(
+            IntSize(800, 200), IntSize(390, 844), 8, 52,
+            cutoutSafeArea = IntRect(4, 36, 380, 831)
+        )
+        assertTrue(fit.sideways)
+        assertEquals(IntSize(844, 390), fit.viewport)
+        assertEquals(IntRect(36, 10, 831, 386), fit.cutoutSafeArea)
     }
 
     @Test

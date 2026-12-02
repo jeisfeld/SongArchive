@@ -75,6 +75,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.times
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import de.jeisfeld.songarchive.R
 import de.jeisfeld.songarchive.db.AppDatabase
@@ -151,7 +152,18 @@ class ChordsViewerActivity : AppCompatActivity() {
             return
         }
 
-        if (sheet == null && imageSource != null) {
+        if (sheet != null) {
+            WindowCompat.setDecorFitsSystemWindows(window, false)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                window.attributes = window.attributes.apply {
+                    layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                    } else {
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                    }
+                }
+            }
+        } else if (imageSource != null) {
             setSheetOrientation(isLandscapeImage(this, imageSource))
         }
 
@@ -220,7 +232,6 @@ private fun ChordsViewerScreen(
     ) {
         Box(
             modifier = Modifier.fillMaxSize()
-                .then(contentInsets)
                 .pointerInput(Unit) {
                     detectTapGestures {
                         showButtons = !showButtons
@@ -234,6 +245,7 @@ private fun ChordsViewerScreen(
             }
 
             AnimatedVisibility(
+                modifier = contentInsets,
                 visible = showButtons,
                 enter = fadeIn(),
                 exit = fadeOut()
@@ -265,6 +277,7 @@ private fun ChordsViewerScreen(
                 ) {
                     Box(
                         modifier = Modifier
+                            .then(contentInsets)
                             .fillMaxWidth(0.8f)  // 90% of screen width
                             .wrapContentHeight()  // Allows shrinking for small content
                             .heightIn(min = 100.dp, max = 0.9f * LocalConfiguration.current.screenHeightDp.dp) // Limits max height to 90% of screen
