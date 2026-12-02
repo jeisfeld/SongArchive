@@ -157,4 +157,11 @@
     <string name="audio_mode_next">Continue with next song</string>
     <string name="audio_stop">Stop</string>
     <string name="audio_cycle_mode">Playback mode: %1$s. Tap to change.</string>
+    <string name="audio_interruption">Audio interruptions</string>
+    <string name="audio_interruption_summary">Audio interruptions: %1$s</string>
+    <string name="audio_interruption_duck">Keep playing at reduced volume</string>
+    <string name="audio_interruption_pause">Pause and resume at the same position</string>
+    <string name="audio_interruption_rewind_one">Pause and rewind 1 second</string>
+    <string name="audio_interruption_rewind_three">Pause and rewind 3 seconds</string>
+    <string name="audio_interruption_rewind_five">Pause and rewind 5 seconds</string>
 </resources>

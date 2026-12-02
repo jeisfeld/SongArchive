@@ -1,10 +1,17 @@
 package de.jeisfeld.songarchive.audio
 
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
 import androidx.annotation.OptIn
+import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import androidx.core.net.toUri
 import androidx.media3.common.AudioAttributes
@@ -48,6 +55,19 @@ class AudioPlayerService : MediaSessionService() {
     private val playbackScope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
     private var progressJob: Job? = null
     private var advanceJob: Job? = null
+    private val audioManager by lazy { getSystemService(AudioManager::class.java) }
+    private var focusRequest: AudioFocusRequest? = null
+    private var pendingRewindMillis: Long? = null
+    private var volumeBeforeDucking: Float? = null
+    private val playbackRequested: Boolean
+        get() = player.playWhenReady || pendingRewindMillis != null
+    private val noisyReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY && pendingRewindMillis != null) {
+                setPlaybackRequested(false)
+            }
+        }
+    }
     private val stopCommand = SessionCommand("de.jeisfeld.songarchive.STOP_AUDIO", Bundle.EMPTY)
     private val modeCommand = SessionCommand("de.jeisfeld.songarchive.CYCLE_PLAYBACK_MODE", Bundle.EMPTY)
 
@@ -62,7 +82,7 @@ class AudioPlayerService : MediaSessionService() {
         )
         setShowNotificationForIdlePlayer(SHOW_NOTIFICATION_FOR_IDLE_PLAYER_NEVER)
         player = ExoPlayer.Builder(this)
-            .setAudioAttributes(AudioAttributes.DEFAULT, true)
+            .setAudioAttributes(AudioAttributes.DEFAULT, false)
             .setHandleAudioBecomingNoisy(true)
             .build()
         notificationPlayer = NotificationPlayer(player)
@@ -93,8 +113,13 @@ class AudioPlayerService : MediaSessionService() {
                 }
             })
             .setMediaButtonPreferences(mediaButtons(PlaybackMode.load(this)))
+            .setShowPlayButtonIfPlaybackIsSuppressed(false)
             .build()
         addSession(session)
+        ContextCompat.registerReceiver(
+            this, noisyReceiver, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
         playbackScope.launch {
             PlaybackMode.observe(this@AudioPlayerService).collect { mode ->
                 session.setMediaButtonPreferences(mediaButtons(mode))
@@ -111,6 +136,13 @@ class AudioPlayerService : MediaSessionService() {
                             publishState()
                         }
                     }
+                }
+                publishState()
+            }
+
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY) {
+                    abandonAudioFocus()
                 }
                 publishState()
             }
@@ -153,8 +185,8 @@ class AudioPlayerService : MediaSessionService() {
             }
 
             "CHANGESONG" -> switchRecording(playWhenReady = true)
-            "PAUSE" -> player.pause()
-            "RESUME" -> player.play()
+            "PAUSE" -> setPlaybackRequested(false)
+            "RESUME" -> setPlaybackRequested(true)
             "SEEK" -> player.seekTo(intent.getLongExtra("SEEK_POSITION", 0L))
             "STOP" -> stopPlayback()
         }
@@ -166,7 +198,7 @@ class AudioPlayerService : MediaSessionService() {
             PlaybackMode.STOP -> stopPlayback()
             PlaybackMode.REPEAT -> {
                 player.seekTo(0L)
-                player.play()
+                setPlaybackRequested(true)
             }
             PlaybackMode.NEXT -> playAdjacent()
         }
@@ -195,9 +227,23 @@ class AudioPlayerService : MediaSessionService() {
 
         override fun getState(): State {
             val state = super.getState()
-            return state.buildUpon()
+            val builder = state.buildUpon()
                 .setAvailableCommands(state.availableCommands.withNotificationNavigation(hasRecording = song != null))
-                .build()
+            if (pendingRewindMillis != null) {
+                builder.setPlayWhenReady(true, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+                    .setPlaybackSuppressionReason(Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS)
+            }
+            return builder.build()
+        }
+
+        override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
+            setPlaybackRequested(playWhenReady)
+            return Futures.immediateVoidFuture()
+        }
+
+        override fun handleStop(): ListenableFuture<*> {
+            stopPlayback()
+            return Futures.immediateVoidFuture()
         }
 
         override fun handleSeek(mediaItemIndex: Int, positionMs: Long, seekCommand: Int): ListenableFuture<*> {
@@ -215,7 +261,7 @@ class AudioPlayerService : MediaSessionService() {
                     player.isCurrentMediaItemSeekable
                 )) {
                     NextAction.SWITCH_OR_STOP -> {
-                        if (!switchRecording(player.playWhenReady)) stopPlayback()
+                        if (!switchRecording(playbackRequested)) stopPlayback()
                     }
                     NextAction.ADVANCE -> playAdjacent(forward = true, automatic = false)
                     NextAction.RESTART -> restartRecording()
@@ -251,7 +297,7 @@ class AudioPlayerService : MediaSessionService() {
                 queue?.previous(current, trackIndex, songDao::getSongById, ::findRecording)
             }
             when {
-                adjacent != null -> playTrack(adjacent.first, adjacent.second, playWhenReady = automatic || player.playWhenReady)
+                adjacent != null -> playTrack(adjacent.first, adjacent.second, playWhenReady = automatic || playbackRequested)
                 automatic || player.playbackState == Player.STATE_ENDED || player.playerError != null -> stopPlayback()
                 !forward -> restartRecording()
             }
@@ -290,13 +336,100 @@ class AudioPlayerService : MediaSessionService() {
                 .setArtist(parseAuthors(selectedSong.author).text)
                 .build())
             .build())
-        player.playWhenReady = playWhenReady
+        if (pendingRewindMillis != null) pendingRewindMillis = 0
         player.prepare()
+        setPlaybackRequested(playWhenReady)
+    }
+
+    private fun setPlaybackRequested(play: Boolean) {
+        if (play) {
+            if (song != null && pendingRewindMillis == null && requestAudioFocus()) player.play()
+        } else {
+            advanceJob?.cancel()
+            abandonAudioFocus()
+            player.pause()
+        }
+        notificationPlayer.refreshNavigation()
         publishState()
+    }
+
+    private fun requestAudioFocus(): Boolean {
+        if (focusRequest != null) return true
+        lateinit var request: AudioFocusRequest
+        request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(player.audioAttributes.platformAudioAttributes)
+            // Handle duckable interruptions according to the user's setting.
+            .setWillPauseWhenDucked(true)
+            .setAcceptsDelayedFocusGain(true)
+            .setOnAudioFocusChangeListener({ change ->
+                if (focusRequest === request) onAudioFocusChanged(change)
+            }, Handler(mainLooper))
+            .build()
+
+        return when (audioManager.requestAudioFocus(request)) {
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED -> {
+                focusRequest = request
+                true
+            }
+            AudioManager.AUDIOFOCUS_REQUEST_DELAYED -> {
+                focusRequest = request
+                pendingRewindMillis = 0
+                false
+            }
+            else -> false
+        }
+    }
+
+    private fun onAudioFocusChanged(change: Int) {
+        when (change) {
+            AudioManager.AUDIOFOCUS_LOSS -> setPlaybackRequested(false)
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+                if (!player.playWhenReady) return
+                val rewindMillis = AudioInterruptionMode.load(this).rewindOnFocusLoss(
+                    canDuck = change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK
+                )
+                if (rewindMillis == null) {
+                    if (volumeBeforeDucking == null) {
+                        volumeBeforeDucking = player.volume
+                        player.volume *= 0.2f
+                    }
+                } else {
+                    pendingRewindMillis = rewindMillis
+                    player.pause()
+                    restoreVolume()
+                    notificationPlayer.refreshNavigation()
+                    publishState()
+                }
+            }
+            AudioManager.AUDIOFOCUS_GAIN -> {
+                restoreVolume()
+                val rewindMillis = pendingRewindMillis ?: return
+                pendingRewindMillis = null
+                if (rewindMillis > 0 && player.isCurrentMediaItemSeekable) {
+                    player.seekTo(interruptionResumePosition(player.currentPosition, rewindMillis))
+                }
+                setPlaybackRequested(true)
+            }
+        }
+    }
+
+    private fun restoreVolume() {
+        volumeBeforeDucking?.let { player.volume = it }
+        volumeBeforeDucking = null
+    }
+
+    private fun abandonAudioFocus() {
+        pendingRewindMillis = null
+        focusRequest?.let(audioManager::abandonAudioFocusRequest)
+        focusRequest = null
+        restoreVolume()
     }
 
     private fun stopPlayback() {
         advanceJob?.cancel()
+        abandonAudioFocus()
+        player.pause()
         song = null
         queue = null
         notificationPlayer.refreshNavigation()
@@ -312,13 +445,15 @@ class AudioPlayerService : MediaSessionService() {
             PlaybackViewModel.updatePlaybackState(null, false, 0L, 0L)
         } else {
             PlaybackViewModel.updatePlaybackState(
-                current, player.isPlaying, player.currentPosition, player.duration.coerceAtLeast(0L)
+                current, player.isPlaying || pendingRewindMillis != null, player.currentPosition, player.duration.coerceAtLeast(0L)
             )
         }
     }
 
     override fun onDestroy() {
         playbackScope.cancel()
+        unregisterReceiver(noisyReceiver)
+        abandonAudioFocus()
         removeSession(session)
         session.release()
         player.release()

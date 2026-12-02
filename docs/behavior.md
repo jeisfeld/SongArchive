@@ -39,6 +39,8 @@ Android shows the active recording in its media controls with play, pause, stop,
 
 Continuous playback uses the displayed search or favorites order captured when starting a song or opening its lyrics or chords. This includes the saved order of ordered favorites and the displayed sort or shuffle order of other favorites. It plays a song’s primary recording first and its alternate recording next, then continues to the next song. It skips unavailable recordings and stops at the end of the selection. The alternate recording button selects another recording of the current song.
 
+In Settings, **Audio interruptions** controls how playback responds to temporary Android audio focus changes such as navigation prompts. The default keeps playing at reduced volume when Android allows it. The pause choices resume at the same position or rewind by 1, 3, or 5 seconds, up to the start of the recording. Pausing or stopping manually during the prompt cancels automatic resume.
+
 ## Offline audio
 
 In Android Settings, open **Offline audio** and enable **Keep songs available offline**. Downloads default to Wi-Fi only, and **Any connection** also permits mobile data. Android queues a sync immediately after enabling the feature and checks periodically in the background. **Sync now** queues another check using the same network preference. Settings shows the local file count and size, progress, and the last successful sync.

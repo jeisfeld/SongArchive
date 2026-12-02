@@ -157,4 +157,11 @@
     <string name="audio_mode_next">Mit dem nächsten Lied fortfahren</string>
     <string name="audio_stop">Stopp</string>
     <string name="audio_cycle_mode">Wiedergabemodus: %1$s. Zum Ändern tippen.</string>
+    <string name="audio_interruption">Audiounterbrechungen</string>
+    <string name="audio_interruption_summary">Audiounterbrechungen: %1$s</string>
+    <string name="audio_interruption_duck">Mit geringerer Lautstärke weiterspielen</string>
+    <string name="audio_interruption_pause">Pausieren und an derselben Stelle fortsetzen</string>
+    <string name="audio_interruption_rewind_one">Pausieren und 1 Sekunde zurückspringen</string>
+    <string name="audio_interruption_rewind_three">Pausieren und 3 Sekunden zurückspringen</string>
+    <string name="audio_interruption_rewind_five">Pausieren und 5 Sekunden zurückspringen</string>
 </resources>

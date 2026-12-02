@@ -48,6 +48,7 @@ import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.Role
 import de.jeisfeld.songarchive.R
+import de.jeisfeld.songarchive.audio.AudioInterruptionMode
 import de.jeisfeld.songarchive.audio.AudioSyncStatus
 import de.jeisfeld.songarchive.audio.OfflineAudio
 import de.jeisfeld.songarchive.audio.PlaybackMode
@@ -212,6 +213,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onClose: () -> Unit) {
 
             Spacer(modifier = Modifier.padding(dimensionResource(id = R.dimen.spacing_small)))
             PlaybackModeSetting()
+            AudioInterruptionSetting()
             Spacer(modifier = Modifier.padding(dimensionResource(id = R.dimen.spacing_small)))
             var showOfflineAudioDialog by rememberSaveable { mutableStateOf(false) }
             TextButton(onClick = { showOfflineAudioDialog = true }) {
@@ -242,6 +244,59 @@ private fun PlaybackModeSetting() {
             text = {
                 Column(modifier = Modifier.selectableGroup()) {
                     PlaybackMode.entries.forEach { option ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().selectable(
+                                selected = mode == option,
+                                role = Role.RadioButton,
+                                onClick = {
+                                    option.save(context)
+                                    showDialog = false
+                                }
+                            ).heightIn(min = dimensionResource(R.dimen.icon_size_large)),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = mode == option,
+                                onClick = null,
+                                colors = RadioButtonDefaults.colors(
+                                    selectedColor = AppColors.TextColor,
+                                    unselectedColor = AppColors.TextColorLight
+                                )
+                            )
+                            Text(
+                                text = stringResource(option.label),
+                                modifier = Modifier.padding(start = dimensionResource(R.dimen.spacing_medium)),
+                                color = AppColors.TextColor
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showDialog = false }) { Text(stringResource(R.string.cancel)) }
+            }
+        )
+    }
+}
+
+@Composable
+private fun AudioInterruptionSetting() {
+    val context = LocalContext.current
+    val mode by remember(context) { AudioInterruptionMode.observe(context) }
+        .collectAsState(initial = AudioInterruptionMode.load(context))
+    var showDialog by rememberSaveable { mutableStateOf(false) }
+    val label = stringResource(R.string.audio_interruption)
+    TextButton(onClick = { showDialog = true }) {
+        Text(stringResource(R.string.audio_interruption_summary, stringResource(mode.label)))
+    }
+
+    if (showDialog) {
+        AlertDialog(
+            onDismissRequest = { showDialog = false },
+            title = { Text(label) },
+            text = {
+                Column(modifier = Modifier.selectableGroup().verticalScroll(rememberScrollState())) {
+                    AudioInterruptionMode.entries.forEach { option ->
                         Row(
                             modifier = Modifier.fillMaxWidth().selectable(
                                 selected = mode == option,
