@@ -57,6 +57,9 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             ndk.debugSymbolLevel = "SYMBOL_TABLE"
+            optimization.keepRules {
+                ignoreFrom("androidx.graphics:graphics-path")
+            }
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
@@ -72,6 +75,13 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+}
+
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        // The release R8 rules fail the build if the app still needs these JNI classes.
+        variant.packaging.jniLibs.excludes.add("**/libandroidx.graphics.path.so")
     }
 }
 
