@@ -316,6 +316,35 @@ test('short chord sheets can use larger text when the viewport has room', async 
     await expect.poll(() => viewport.evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0);
 });
 
+test('a short chord sheet fits vertically when the default minimum would leave a scrollbar', async ({ page }) => {
+    await page.addInitScript(() => {
+        Element.prototype.requestFullscreen = () => Promise.resolve();
+    });
+    await page.setViewportSize({ width: 1000, height: 205 });
+    await page.route('**/search.php?q=0012a', async route => {
+        if (route.request().method() !== 'GET') return route.continue();
+        const response = await route.fetch();
+        const songs = await response.json();
+        const sheet = JSON.parse(songs[0].chordmarkup);
+        sheet.title = 'Short song';
+        sheet.details = [];
+        const pair = [
+            { kind: 'chords', runs: [{ text: 'Am' }] },
+            { kind: 'lyrics', runs: [{ text: 'La' }] },
+        ];
+        sheet.lines = [...pair, ...pair, ...pair, ...pair];
+        songs[0].chordmarkup = JSON.stringify(sheet);
+        await route.fulfill({ response, json: songs });
+    });
+    await page.goto('/?q=0012a');
+    await page.getByRole('button', { name: 'View chords' }).click();
+
+    const viewport = page.locator('.chord-sheet-viewport');
+    await expect.poll(() => viewport.evaluate(element => element.scrollHeight - element.clientHeight)).toBe(0);
+    const fontSize = await viewport.locator('article').evaluate(element => parseFloat(getComputedStyle(element).fontSize));
+    expect(fontSize).toBeGreaterThan(12);
+});
+
 test('transpose cycles and keeps chord columns aligned with every lyric line', async ({ page }) => {
     await page.addInitScript(() => {
         Element.prototype.requestFullscreen = () => Promise.resolve();

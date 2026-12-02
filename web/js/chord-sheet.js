@@ -160,16 +160,22 @@ function fitChordSheet(container, viewport, { allowSideways = true, initialZoom 
 		const height = viewport.offsetHeight - parseFloat(padding.paddingTop) - parseFloat(padding.paddingBottom)
 			- (notice?.offsetHeight ?? 0);
 		const scale = Math.min((width - 2) / sheetWidth, (height - 2) / sheetHeight);
-		// Keep dense sheets readable and let the viewport scroll.
-		fittedSize = baseFontSize * Math.max(minimumScale, scale);
-		sizeSheet(1, 0);
-		const spareHeight = Math.max(0, height - sheet.offsetHeight - 2);
-		fittedGap = wide && pairCount > 0 ? Math.min(fittedSize * 0.375, spareHeight / pairCount) : 0;
-		if (zoom === 1) {
+		const minimumSize = baseFontSize * minimumScale;
+		fittedSize = Math.max(minimumSize, baseFontSize * scale);
+		for (let attempt = 0; ; attempt++) {
+			sizeSheet(1, 0);
+			const spareHeight = Math.max(0, height - sheet.offsetHeight - 2);
+			fittedGap = wide && pairCount > 0 ? Math.min(fittedSize * 0.375, spareHeight / pairCount) : 0;
 			sheet.style.setProperty("--chord-pair-gap", `${fittedGap}px`);
-		} else {
-			sizeSheet(zoom, fittedGap);
+			const overflow = viewport.scrollHeight - viewport.clientHeight;
+			if (overflow <= 0 || attempt === 3) break;
+
+			// Close fits can use a slightly smaller font. Dense sheets still scroll.
+			const floor = overflow <= height * 0.05 ? minimumSize * 0.95 : minimumSize;
+			if (fittedSize <= floor) break;
+			fittedSize = Math.max(floor, fittedSize * Math.max(1, height - 2) / (height + overflow));
 		}
+		if (zoom !== 1) sizeSheet(zoom, fittedGap);
 	}
 
 	fit();

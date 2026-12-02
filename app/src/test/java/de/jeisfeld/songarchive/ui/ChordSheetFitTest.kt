@@ -34,15 +34,15 @@ class ChordSheetFitTest {
         assertEquals(898f / 1000, fit.scale, 0.001f)
 
         val fittedArea = IntRect(90, 48, 990, 592)
-        val page = IntSize(898, 180)
+        val page = IntSize(820, 180)
         val initial = ChordSheetTransform()
-        assertEquals(Offset(91f, 230f), initial.origin(page, window, fittedArea))
+        assertEquals(Offset(90f, 230f), initial.origin(page, window, fittedArea))
 
         val zoomed = initial.update(page, window, Offset(500f, 300f), Offset.Zero, 2f, fittedArea)
         val leftEdge = zoomed.update(page, window, Offset.Zero, Offset(2000f, 0f), 1f, fittedArea)
         val rightEdge = zoomed.update(page, window, Offset.Zero, Offset(-2000f, 0f), 1f, fittedArea)
-        assertEquals(1682f, leftEdge.origin(page, window, fittedArea).x, 0.001f)
-        assertEquals(-2318f, rightEdge.origin(page, window, fittedArea).x, 0.001f)
+        assertEquals(1680f, leftEdge.origin(page, window, fittedArea).x, 0.001f)
+        assertEquals(-2320f, rightEdge.origin(page, window, fittedArea).x, 0.001f)
     }
 
     @Test
@@ -125,8 +125,8 @@ class ChordSheetFitTest {
         val transform = ChordSheetTransform()
         val scrolled = transform.update(page, viewport, center, Offset(-200f, -100f), 1f)
 
-        assertEquals(Offset(50f, 0f), transform.origin(page, viewport))
-        assertEquals(Offset(-150f, -100f), scrolled.origin(page, viewport))
+        assertEquals(Offset.Zero, transform.origin(page, viewport))
+        assertEquals(Offset(-200f, -100f), scrolled.origin(page, viewport))
         val zoomed = scrolled.update(page, viewport, center, Offset.Zero, 12f)
         assertEquals(10f, zoomed.scale, 0.001f)
         val fitted = zoomed.update(page, viewport, center, Offset.Zero, 0.1f)

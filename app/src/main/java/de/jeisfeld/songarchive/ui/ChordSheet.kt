@@ -405,7 +405,7 @@ private fun PannableChordSheet(
 internal data class ChordSheetTransform(val scale: Float = 1f, private val offset: Offset? = null) {
     fun origin(page: IntSize, viewport: IntSize, fittedArea: IntRect = viewport.fullArea()): Offset {
         return offset ?: Offset(
-            fittedArea.left + (fittedArea.width - page.width).coerceAtLeast(0) / 2f,
+            fittedArea.left.toFloat(),
             fittedArea.top + (fittedArea.height - page.height).coerceAtLeast(0) / 2f
         )
     }
