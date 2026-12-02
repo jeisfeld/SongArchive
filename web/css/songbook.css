@@ -210,6 +210,10 @@ body.no-scroll {
 	margin: auto 0;
 }
 
+.lyrics-content:focus {
+	outline: none;
+}
+
 .popup:has(.lyrics-popup-content),
 .lyrics-popup-content {
 	height: 100dvh;

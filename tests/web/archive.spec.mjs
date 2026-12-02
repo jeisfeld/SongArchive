@@ -105,6 +105,8 @@ test('lyrics use the chord toolbar styling and keep the controls visible until t
     const lyrics = page.locator('#lyrics-content');
     const close = page.locator('#popup .popup-close');
     const increase = toolbar.getByRole('button', { name: 'A+', exact: true });
+    await expect(lyrics).toBeFocused();
+    await expect(lyrics).toHaveCSS('outline-style', 'none');
     await expect(toolbar).toHaveCSS('background-color', 'rgb(255, 255, 255)');
     await expect(toolbar).toHaveCSS('right', '54px');
     await expect(increase).toHaveCSS('background-color', 'rgb(255, 255, 255)');
@@ -122,11 +124,24 @@ test('lyrics use the chord toolbar styling and keep the controls visible until t
     await lyrics.click();
     await expect(toolbar).toBeHidden();
     await expect(close).toBeHidden();
+    await page.keyboard.press('Tab');
+    await lyrics.focus();
+    await expect(lyrics).toBeFocused();
+    await expect.poll(() => lyrics.evaluate(element => element.matches(':focus-visible'))).toBe(true);
+    await expect(lyrics).toHaveCSS('outline-style', 'none');
     await lyrics.press('Space');
     await expect(toolbar).toBeVisible();
     await expect(close).toBeVisible();
     await close.click();
     await expect(page.locator('#popup')).toBeHidden();
+
+    const searchBox = page.locator('#searchBox');
+    await searchBox.fill('0011');
+    await searchBox.press('Enter');
+    await page.clock.fastForward(250);
+    await page.getByRole('row', { name: /Evening Song/ }).getByAltText('View Lyrics').click();
+    await expect(lyrics).toBeFocused();
+    await expect(lyrics).toHaveCSS('outline-style', 'none');
 });
 
 test('landscape lyrics fit the available width and height and keep manual controls', async ({ page }) => {
