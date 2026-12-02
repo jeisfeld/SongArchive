@@ -18,15 +18,19 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -57,11 +61,11 @@ import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.times
@@ -74,6 +78,7 @@ import de.jeisfeld.songarchive.audio.EXTRA_AUDIO_QUEUE
 import de.jeisfeld.songarchive.db.Song
 import de.jeisfeld.songarchive.network.DisplayStyle
 import de.jeisfeld.songarchive.network.EXTRA_CHORD_MARKUP
+import de.jeisfeld.songarchive.network.EXTRA_CHORD_TRANSPOSITION
 import de.jeisfeld.songarchive.network.PeerConnectionViewModel
 import de.jeisfeld.songarchive.ui.theme.AppTheme
 import de.jeisfeld.songarchive.util.LocalTabUtils
@@ -163,6 +168,7 @@ class ChordsViewerActivity : AppCompatActivity() {
             AppTheme {
                 ChordsViewerScreen(
                     song, sheet, imageSource, displayStyle, meanings,
+                    initialTransposition = intent.getIntExtra(EXTRA_CHORD_TRANSPOSITION, 0),
                     audioQueue = intent.getStringArrayListExtra(EXTRA_AUDIO_QUEUE).orEmpty(),
                     onLandscapeSheet = { wide -> setSheetOrientation(if (wide) true else null) },
                     onClose = ::finish
@@ -206,13 +212,14 @@ private fun ChordsViewerScreen(
     imageSource: ChordsImageSource?,
     displayStyle: DisplayStyle,
     meanings: List<Meaning>,
+    initialTransposition: Int,
     audioQueue: List<String>,
     onLandscapeSheet: (Boolean) -> Unit,
     onClose: () -> Unit
 ) {
     var showMeaningsPopup by remember { mutableStateOf(false) }
     var showButtons by rememberSaveable(displayStyle) { mutableStateOf(displayStyle == DisplayStyle.STANDARD) }
-    var semitones by rememberSaveable(song?.id) { mutableIntStateOf(0) }
+    var semitones by rememberSaveable(song?.id, initialTransposition) { mutableIntStateOf(initialTransposition) }
     val displayedSheet = remember(sheet, semitones) { sheet?.transpose(semitones) }
     val contentInsets = if (sheet != null) Modifier.windowInsetsPadding(WindowInsets.displayCutout) else Modifier
 
@@ -250,11 +257,18 @@ private fun ChordsViewerScreen(
                     onShowMeaningChange = { showMeaningsPopup = it },
                     onDisplayLyricsPage = { },
                     onClose = onClose,
-                    beforePlayback = if (sheet != null) {
-                        { ChordTransposeControls(semitones) { semitones = cycleChordTranspose(semitones, it) } }
+                    beforePlayback = if (sheet != null && displayStyle == DisplayStyle.STANDARD) {
+                        {
+                            ChordTransposeControls(
+                                semitones,
+                                onReset = { semitones = 0 },
+                                onStep = { semitones = cycleChordTranspose(semitones, it) }
+                            )
+                        }
                     } else {
                         null
                     },
+                    chordTransposition = semitones,
                 )
             }
             if (showMeaningsPopup) {
@@ -265,10 +279,11 @@ private fun ChordsViewerScreen(
 }
 
 @Composable
-private fun ChordTransposeControls(semitones: Int, onStep: (Int) -> Unit) {
+private fun ChordTransposeControls(semitones: Int, onReset: () -> Unit, onStep: (Int) -> Unit) {
     fun formatAmount(value: Int) = if (value > 0) "+$value" else value.toString()
     val amount = formatAmount(semitones)
     val description = stringResource(R.string.chord_transposition, amount)
+    val resetLabel = stringResource(R.string.reset_chord_transposition)
     val labelStyle = LocalTextStyle.current
     val measurer = rememberTextMeasurer()
     val maxLabelWidth = remember(measurer, labelStyle) {
@@ -279,6 +294,7 @@ private fun ChordTransposeControls(semitones: Int, onStep: (Int) -> Unit) {
     val arrowArea = Modifier.fillMaxSize().padding(horizontal = arrowInset)
     val buttonHeight = dimensionResource(R.dimen.icon_size_large)
     val semitoneButtonWidth = dimensionResource(R.dimen.chord_transpose_semitone_button_width)
+    val fifthGap = dimensionResource(R.dimen.chord_transpose_fifth_gap)
 
     @Composable
     fun StepButton(step: Int, icon: Int, label: Int, alignment: Alignment, width: Dp = buttonHeight) {
@@ -294,19 +310,23 @@ private fun ChordTransposeControls(semitones: Int, onStep: (Int) -> Unit) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         StepButton(-7, R.drawable.ic_transpose_fifth_down, R.string.transpose_fifth_down, Alignment.CenterEnd)
+        Spacer(Modifier.width(fifthGap))
         StepButton(-1, R.drawable.ic_transpose_down, R.string.transpose_down, Alignment.CenterStart, semitoneButtonWidth)
-        Text(
-            amount,
-            modifier = Modifier.widthIn(min = labelWidth).semantics {
-                contentDescription = description
-                liveRegion = LiveRegionMode.Polite
-            },
-            style = labelStyle,
-            maxLines = 1,
-            textAlign = TextAlign.Center,
-            color = Color.Black
-        )
+        Box(
+            modifier = Modifier
+                .height(buttonHeight)
+                .widthIn(min = labelWidth)
+                .clickable(onClickLabel = resetLabel, role = Role.Button, onClick = onReset)
+                .semantics {
+                    contentDescription = description
+                    liveRegion = LiveRegionMode.Polite
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Text(amount, style = labelStyle, maxLines = 1, color = Color.Black)
+        }
         StepButton(1, R.drawable.ic_transpose_up, R.string.transpose_up, Alignment.CenterEnd, semitoneButtonWidth)
+        Spacer(Modifier.width(fifthGap))
         StepButton(7, R.drawable.ic_transpose_fifth_up, R.string.transpose_fifth_up, Alignment.CenterStart)
     }
 }

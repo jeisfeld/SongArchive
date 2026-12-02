@@ -9,6 +9,7 @@
     <dimen name="chord_sheet_side_padding">4dp</dimen>
     <dimen name="chord_sheet_bottom_padding">4dp</dimen>
     <dimen name="chord_transpose_arrow_inset">2dp</dimen>
+    <dimen name="chord_transpose_fifth_gap">2dp</dimen>
     <dimen name="chord_transpose_semitone_button_width">20dp</dimen>
     <dimen name="icon_size_small">24dp</dimen>
     <dimen name="icon_size_medium">32dp</dimen>

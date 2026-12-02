@@ -130,6 +130,7 @@
     <string name="transpose_fifth_down">Um eine Quinte tiefer transponieren (7 Halbtöne)</string>
     <string name="transpose_fifth_up">Um eine Quinte höher transponieren (7 Halbtöne)</string>
     <string name="chord_transposition">Transposition in Halbtönen: %1$s</string>
+    <string name="reset_chord_transposition">Transposition zurücksetzen</string>
     <string name="close">Schließen</string>
     <string name="offline_audio">Offline-Audio</string>
     <string name="offline_audio_enable">Lieder offline verfügbar halten</string>

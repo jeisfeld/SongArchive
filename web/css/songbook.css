@@ -596,8 +596,33 @@ body.no-scroll {
 	overflow: hidden;
 }
 
-.chord-transpose-controls output {
+.chord-transpose-controls {
+	--chord-transpose-fifth-gap: 2px;
+}
+
+.chord-transpose-controls [data-transpose-step="-7"] {
+	margin-inline-end: var(--chord-transpose-fifth-gap);
+}
+
+.chord-transpose-controls [data-transpose-step="7"] {
+	margin-inline-start: var(--chord-transpose-fifth-gap);
+}
+
+@media (min-width: 600px) and (min-height: 600px) {
+	.chord-transpose-controls {
+		--chord-transpose-fifth-gap: 4px;
+	}
+}
+
+.chord-transpose-reset {
 	min-width: 2.5em;
+	height: 36px;
+	padding: 0;
+	border: none;
+	background: white;
+	color: inherit;
+	cursor: pointer;
+	font: inherit;
 	text-align: center;
 	font-variant-numeric: tabular-nums;
 }

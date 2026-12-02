@@ -130,6 +130,7 @@
     <string name="transpose_fifth_down">Transpose down a fifth (7 semitones)</string>
     <string name="transpose_fifth_up">Transpose up a fifth (7 semitones)</string>
     <string name="chord_transposition">Transposition in semitones: %1$s</string>
+    <string name="reset_chord_transposition">Reset transposition</string>
     <string name="close">Close</string>
     <string name="offline_audio">Offline audio</string>
     <string name="offline_audio_enable">Keep songs available offline</string>

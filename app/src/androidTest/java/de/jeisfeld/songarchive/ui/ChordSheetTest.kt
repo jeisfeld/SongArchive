@@ -29,20 +29,25 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class ChordSheetTest {
     @Test
-    fun transposeArrowsUseTheSameGapBetweenIconsAndNextToTheLabel() {
+    fun transposeArrowsAddMoreSpaceBetweenTheFifthAndSemitoneButtons() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val config = Configuration(context.resources.configuration).apply { densityDpi = 160 }
-        val resources = context.createConfigurationContext(config).resources
-        val inset = resources.getDimensionPixelSize(R.dimen.chord_transpose_arrow_inset)
-        val semitoneWidth = resources.getDimensionPixelSize(R.dimen.chord_transpose_semitone_button_width)
-        val arrowWidth = listOf(
-            R.drawable.ic_transpose_down, R.drawable.ic_transpose_up,
-            R.drawable.ic_transpose_fifth_down, R.drawable.ic_transpose_fifth_up
-        ).map { resources.getDrawable(it, null).intrinsicWidth }.distinct().single()
+        for ((smallestWidth, extraGap) in listOf(390 to 2, 600 to 4)) {
+            val config = Configuration(context.resources.configuration).apply {
+                densityDpi = 160
+                smallestScreenWidthDp = smallestWidth
+            }
+            val resources = context.createConfigurationContext(config).resources
+            val inset = resources.getDimensionPixelSize(R.dimen.chord_transpose_arrow_inset)
+            val fifthGap = resources.getDimensionPixelSize(R.dimen.chord_transpose_fifth_gap)
+            val semitoneWidth = resources.getDimensionPixelSize(R.dimen.chord_transpose_semitone_button_width)
+            val arrowWidth = listOf(
+                R.drawable.ic_transpose_down, R.drawable.ic_transpose_up,
+                R.drawable.ic_transpose_fifth_down, R.drawable.ic_transpose_fifth_up
+            ).map { resources.getDrawable(it, null).intrinsicWidth }.distinct().single()
 
-        val iconGap = 2 * inset
-        assertEquals(4, iconGap)
-        assertEquals(iconGap, semitoneWidth - arrowWidth - inset)
+            assertEquals(4, semitoneWidth - arrowWidth - inset)
+            assertEquals(4 + extraGap, 2 * inset + fifthGap)
+        }
     }
 
     @Test

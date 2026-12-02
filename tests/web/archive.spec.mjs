@@ -348,7 +348,7 @@ test('clicking the chord sheet hides controls and asides and refits the text', a
 
     await viewport.press('Space');
     await expect(controls).toBeVisible();
-    await expect(controls.locator('output')).toHaveText('+1');
+    await expect(controls.getByRole('button', { name: /^Reset transposition/ })).toHaveText('+1');
     await expect(close).toBeVisible();
     await expect(asides.first()).toBeVisible();
     await expect.poll(fontSize).toBeCloseTo(originalSize);
@@ -436,7 +436,7 @@ test('transpose cycles and keeps chord columns aligned with every lyric line', a
     const down = page.getByRole('button', { name: 'Transpose down', exact: true });
     const fifthUp = page.getByRole('button', { name: 'Transpose up a fifth (7 semitones)' });
     const fifthDown = page.getByRole('button', { name: 'Transpose down a fifth (7 semitones)' });
-    const value = page.locator('.chord-transpose-controls output');
+    const value = page.getByRole('button', { name: /^Reset transposition/ });
     const chordRows = page.locator('.chord-sheet-chords .chord-sheet-main');
     const lyricRows = page.locator('.chord-sheet-lyrics .chord-sheet-main');
     await expect(value).toHaveText('0');
@@ -445,6 +445,8 @@ test('transpose cycles and keeps chord columns aligned with every lyric line', a
     await expect(controls).toHaveCSS('background-color', 'rgb(255, 255, 255)');
     await expect(up).toHaveCSS('background-color', 'rgb(255, 255, 255)');
     await expect(down).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    await expect(fifthDown).toHaveCSS('margin-inline-end', '2px');
+    await expect(fifthUp).toHaveCSS('margin-inline-start', '2px');
     const toolbar = await controls.boundingBox();
     expect(toolbar.x).toBeGreaterThan(346);
     expect(toolbar.x + toolbar.width).toBeLessThanOrEqual(390);
@@ -483,6 +485,15 @@ test('transpose cycles and keeps chord columns aligned with every lyric line', a
     await expect(value).toHaveText('+6');
     await fifthUp.click();
     await expect(value).toHaveText('+1');
+    await value.click();
+    await expect(value).toHaveText('0');
+    expect(await chordRows.allTextContents()).toEqual(originalChords);
+    expect(await lyricRows.allTextContents()).toEqual(['la la la', 'do do do']);
+
+    await page.setViewportSize({ width: 820, height: 1100 });
+    await expect(fifthDown).toHaveCSS('margin-inline-end', '4px');
+    await expect(fifthUp).toHaveCSS('margin-inline-start', '4px');
+    await fifthUp.click();
     await page.locator('#popup .popup-close').click();
     await open.click();
     await expect(value).toHaveText('0');

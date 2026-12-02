@@ -31,6 +31,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,6 +61,7 @@ import de.jeisfeld.songarchive.db.Meaning
 import de.jeisfeld.songarchive.db.Song
 import de.jeisfeld.songarchive.network.DisplayStyle
 import de.jeisfeld.songarchive.network.EXTRA_CHORD_MARKUP
+import de.jeisfeld.songarchive.network.EXTRA_CHORD_TRANSPOSITION
 import de.jeisfeld.songarchive.network.PeerConnectionAction
 import de.jeisfeld.songarchive.network.PeerConnectionMode
 import de.jeisfeld.songarchive.network.PeerConnectionService
@@ -81,6 +83,7 @@ fun ViewerControlButtons(
     onClose: () -> Unit,
     onEditSong: ((Song) -> Unit)? = null,
     beforePlayback: (@Composable () -> Unit)? = null,
+    chordTransposition: Int = 0,
 ) {
     val context = LocalContext.current
     val downloadedAudio by OfflineAudio.get(context).downloads.collectAsState()
@@ -94,6 +97,7 @@ fun ViewerControlButtons(
     var initialListIds by remember { mutableStateOf(setOf<Int>()) }
     val hasSentLyrics = remember { mutableStateOf(false) }
     val currentChunk = remember { mutableStateOf<String?>(null) }
+    val currentTransposition by rememberUpdatedState(chordTransposition)
 
     LaunchedEffect(showAddDialog, song) {
         if (showAddDialog && song != null) {
@@ -155,6 +159,7 @@ fun ViewerControlButtons(
                                                         putExtra("LYRICS", song.lyrics)
                                                         putExtra("LYRICS_SHORT", song.lyricsShort)
                                                         putExtra(EXTRA_CHORD_MARKUP, song.chordmarkup)
+                                                        putExtra(EXTRA_CHORD_TRANSPOSITION, currentTransposition)
                                                     } else {
                                                         setAction(PeerConnectionAction.DISPLAY_LYRICS.toString())
                                                         putExtra("ACTION", PeerConnectionAction.DISPLAY_LYRICS)
@@ -173,6 +178,7 @@ fun ViewerControlButtons(
                                                     putExtra("ACTION", PeerConnectionAction.DISPLAY_CHORDS)
                                                     putExtra("SONG_ID", song.id)
                                                     putExtra(EXTRA_CHORD_MARKUP, song.chordmarkup)
+                                                    putExtra(EXTRA_CHORD_TRANSPOSITION, currentTransposition)
                                                     putExtra("STYLE", DisplayStyle.REMOTE_DEFAULT)
                                                 }
                                                 context.startService(serviceIntent)

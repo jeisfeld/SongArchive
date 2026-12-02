@@ -33,6 +33,58 @@ class NearbyMessageCodecTest {
     }
 
     @Test
+    fun bothSharingCommandsPreserveTranspositionAlongsideTheOriginalMarkup() {
+        val markup = """{"title":"Rehearsal","lines":[]}"""
+        for (command in listOf(NetworkCommand.DISPLAY_SONG, NetworkCommand.DISPLAY_CHORDS)) {
+            for (semitones in listOf(-5, 6)) {
+                val params = NearbyMessageCodec.displayParams(
+                    DisplayStyle.REMOTE_DEFAULT, "0012a", chordMarkup = markup, chordTransposition = semitones
+                )
+                val payload = NearbyMessageCodec.encodePayload(command, params)!!
+                val message = NearbyMessageCodec.decode(payload.decodeToString())
+                val received = requireNotNull(message.params)
+                assertEquals(command.name, message.command)
+                assertEquals(semitones, NearbyMessageCodec.chordTransposition(received))
+                assertEquals(semitones.toString(), received["chordTransposition"])
+                assertEquals(markup, received["chordmarkup"])
+            }
+        }
+    }
+
+    @Test
+    fun missingOrInvalidTranspositionUsesTheOriginalKey() {
+        assertEquals(0, NearbyMessageCodec.chordTransposition(emptyMap()))
+        for (value in listOf("two", "-6", "7")) {
+            assertEquals(0, NearbyMessageCodec.chordTransposition(mapOf("chordTransposition" to value)))
+        }
+    }
+
+    @Test
+    fun transpositionStaysWithTheSongIfTheMarkupExceedsTheNearbyLimit() {
+        val params = NearbyMessageCodec.displayParams(
+            DisplayStyle.REMOTE_DEFAULT, "0012a",
+            chordMarkup = "ü".repeat(ConnectionsClient.MAX_BYTES_DATA_SIZE / 2),
+            chordTransposition = -2
+        )
+        val command = NetworkCommand.DISPLAY_CHORDS
+        val payload = NearbyMessageCodec.encodePayload(command, params)!!
+
+        assertEquals(NearbyMessageCodec.encode(command, params - "chordmarkup"), payload.decodeToString())
+    }
+
+    @Test
+    fun anExistingSongMessageAtTheNearbyLimitCanStillBeSent() {
+        val command = NetworkCommand.DISPLAY_SONG
+        val params = NearbyMessageCodec.displayParams(DisplayStyle.REMOTE_DEFAULT, "0012a", lyrics = "")
+        val available = ConnectionsClient.MAX_BYTES_DATA_SIZE - NearbyMessageCodec.encode(command, params).length
+        val full = params + ("lyrics" to "a".repeat(available))
+        val payload = NearbyMessageCodec.encodePayload(command, full + ("chordTransposition" to "-2"))!!
+
+        assertEquals(ConnectionsClient.MAX_BYTES_DATA_SIZE, payload.size)
+        assertEquals(NearbyMessageCodec.encode(command, full), payload.decodeToString())
+    }
+
+    @Test
     fun songAndChordMessagesCarryTheExactSongIdAndStyle() {
         assertJson(
             """{"command":"DISPLAY_SONG","params":{"songId":"0012a","style":"REMOTE_DEFAULT","lyrics":"First line\nChorus","lyricsShort":"Chorus"}}""",

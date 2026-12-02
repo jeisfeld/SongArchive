@@ -626,28 +626,42 @@ function createChordTransposeControls(onTranspose) {
 	controls.setAttribute("role", "group");
 	controls.setAttribute("aria-label", labels.chordControls);
 
-	const value = document.createElement("output");
-	value.setAttribute("aria-label", labels.transposition);
-	value.textContent = "0";
+	const reset = document.createElement("button");
+	reset.type = "button";
+	reset.className = "chord-transpose-reset";
+	reset.title = labels.resetTransposition;
+	reset.setAttribute("aria-live", "polite");
+
 	let semitones = 0;
+	function updateLabel() {
+		const amount = semitones > 0 ? `+${semitones}` : String(semitones);
+		reset.textContent = amount;
+		reset.setAttribute("aria-label", `${labels.resetTransposition} (${labels.transposition}: ${amount})`);
+	}
+	function setTransposition(amount) {
+		if (amount === semitones) return;
+		semitones = amount;
+		onTranspose(semitones);
+		updateLabel();
+	}
+	updateLabel();
+	reset.addEventListener("click", () => setTransposition(0));
+
 	function button(step, label, path) {
 		const control = document.createElement("button");
 		control.type = "button";
 		control.className = "control-btn";
+		control.dataset.transposeStep = step;
 		control.setAttribute("aria-label", label);
 		control.title = label;
 		control.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${path}"/></svg>`;
-		control.addEventListener("click", () => {
-			semitones = cycleChordTranspose(semitones, step);
-			onTranspose(semitones);
-			value.textContent = semitones > 0 ? `+${semitones}` : String(semitones);
-		});
+		control.addEventListener("click", () => setTransposition(cycleChordTranspose(semitones, step)));
 		return control;
 	}
 	controls.append(
 		button(-7, labels.transposeFifthDown, "M5 6l2-2 5 5 5-5 2 2-7 7z M5 13l2-2 5 5 5-5 2 2-7 7z"),
 		button(-1, labels.transposeDown, "M5 9l7 7 7-7z"),
-		value,
+		reset,
 		button(1, labels.transposeUp, "M5 15l7-7 7 7z"),
 		button(7, labels.transposeFifthUp, "M5 18l2 2 5-5 5 5 2-2-7-7z M5 11l2 2 5-5 5 5 2-2-7-7z")
 	);
@@ -816,6 +830,7 @@ const texts = {
 		chordControls: "Chord controls",
 		songMeanings: "Song meanings",
 		transposition: "Transposition in semitones",
+		resetTransposition: "Reset transposition",
 		transposeDown: "Transpose down",
 		transposeUp: "Transpose up",
 		transposeFifthDown: "Transpose down a fifth (7 semitones)",
@@ -835,6 +850,7 @@ const texts = {
 		chordControls: "Akkordsteuerung",
 		songMeanings: "Liedbedeutungen",
 		transposition: "Transposition in Halbtönen",
+		resetTransposition: "Transposition zurücksetzen",
 		transposeDown: "Tiefer transponieren",
 		transposeUp: "Höher transponieren",
 		transposeFifthDown: "Um eine Quinte tiefer transponieren (7 Halbtöne)",
