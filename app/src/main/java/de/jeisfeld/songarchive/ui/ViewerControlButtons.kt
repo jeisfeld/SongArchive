@@ -1,14 +1,17 @@
 package de.jeisfeld.songarchive.ui
 
 import android.content.Intent
+import android.content.res.Configuration
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -83,10 +86,8 @@ fun ViewerControlButtons(
     val downloadedAudio by OfflineAudio.get(context).downloads.collectAsState()
     val online = rememberAudioOnline()
     val configuration = LocalConfiguration.current
-    val isLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-    val pagingInlineLimit = if (configuration.smallestScreenWidthDp > 600 || isLandscape) 8 else
-        if (configuration.smallestScreenWidthDp > 450) 6 else
-            if (configuration.smallestScreenWidthDp > 359) 4 else 3
+    val isPortraitPhone = configuration.orientation == Configuration.ORIENTATION_PORTRAIT &&
+        configuration.smallestScreenWidthDp <= 600
     val favoriteViewModel = ViewModelProvider(context as ViewModelStoreOwner)[FavoriteListViewModel::class.java]
     val favoriteLists by favoriteViewModel.lists.collectAsState()
     var showAddDialog by remember { mutableStateOf(false) }
@@ -113,10 +114,13 @@ fun ViewerControlButtons(
             enter = fadeIn(),
             exit = fadeOut()
         ) {
-            val lyricsPaged = song?.lyricsPaged
-            val chunks = lyricsPaged?.let {
+            val pagedSong = song?.takeIf {
+                it.lyricsPaged != null && displayStyle == DisplayStyle.STANDARD && (hasSentLyrics.value || isShowingLyrics)
+            }
+            val chunks = pagedSong?.lyricsPaged?.let {
                 listOf(null as String?) + it.split('|').map { part -> part.trim() }
             } ?: emptyList()
+            val pagingOnSeparateRow = isPortraitPhone || chunks.size > 8
             Column(horizontalAlignment = Alignment.End) {
                 val rowModifier = if (beforePlayback == null && meanings.isEmpty()) Modifier else {
                     Modifier.horizontalScroll(rememberScrollState(), reverseScrolling = true)
@@ -188,10 +192,8 @@ fun ViewerControlButtons(
                         Spacer(modifier = Modifier.width(dimensionResource(id = R.dimen.spacing_medium)))
                     }
 
-                    if (displayStyle == DisplayStyle.STANDARD && (hasSentLyrics.value || isShowingLyrics) && lyricsPaged != null
-                        && chunks.size <= pagingInlineLimit
-                    ) {
-                        PagingButtons(chunks, hasSentLyrics, currentChunk, song, onDisplayLyricsPage)
+                    if (pagedSong != null && !pagingOnSeparateRow) {
+                        PagingButtons(chunks, hasSentLyrics, currentChunk, pagedSong, onDisplayLyricsPage)
                         Spacer(modifier = Modifier.width(dimensionResource(id = R.dimen.spacing_medium)))
                     }
 
@@ -349,11 +351,9 @@ fun ViewerControlButtons(
                         )
                     }
                 }
-                if (displayStyle == DisplayStyle.STANDARD && (hasSentLyrics.value || isShowingLyrics) && lyricsPaged != null
-                    && chunks.size > pagingInlineLimit
-                ) {
-                    Row {
-                        PagingButtons(chunks, hasSentLyrics, currentChunk, song, onDisplayLyricsPage)
+                if (pagedSong != null && pagingOnSeparateRow) {
+                    FlowRow(horizontalArrangement = Arrangement.End) {
+                        PagingButtons(chunks, hasSentLyrics, currentChunk, pagedSong, onDisplayLyricsPage)
                     }
                 }
             }
