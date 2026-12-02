@@ -91,6 +91,8 @@ fun ViewerControlButtons(
     val configuration = LocalConfiguration.current
     val isPortraitPhone = configuration.orientation == Configuration.ORIENTATION_PORTRAIT &&
         configuration.smallestScreenWidthDp <= 600
+    val showPlayback = displayStyle == DisplayStyle.STANDARD ||
+        (!isShowingLyrics && displayStyle == DisplayStyle.REMOTE_DEFAULT)
     val favoriteViewModel = ViewModelProvider(context as ViewModelStoreOwner)[FavoriteListViewModel::class.java]
     val favoriteLists by favoriteViewModel.lists.collectAsState()
     var showAddDialog by remember { mutableStateOf(false) }
@@ -205,7 +207,7 @@ fun ViewerControlButtons(
 
                     beforePlayback?.invoke()
 
-                    if (displayStyle == DisplayStyle.STANDARD && song != null && song.canPlayAudio(online, downloadedAudio)) {
+                    if (showPlayback && song != null && song.canPlayAudio(online, downloadedAudio)) {
                         val isCurrentSong = PlaybackViewModel.currentlyPlayingSong.collectAsState().value?.id == song.id
                         val isPlaying = PlaybackViewModel.isPlaying.collectAsState().value
                         IconButton(

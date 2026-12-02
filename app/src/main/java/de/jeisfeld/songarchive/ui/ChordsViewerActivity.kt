@@ -127,20 +127,24 @@ class ChordsViewerActivity : AppCompatActivity() {
         // Keep local song metadata available when opening a sheet received over Nearby.
         @Suppress("DEPRECATION")
         val song: Song? = intent.getParcelableExtra("SONG")
+        @Suppress("DEPRECATION")
+        val suppliedMeanings: List<Meaning>? = intent.getParcelableArrayListExtra("MEANINGS")
         val songId: String? = intent.getStringExtra("SONG_ID")
         if (song == null && songId != null) {
             val songDao = AppDatabase.getDatabase(application).songDao()
             lifecycleScope.launch {
-                val fetchedSong = withContext(Dispatchers.IO) { songDao.getSongById(songId) }
-                updateUI(this@ChordsViewerActivity, fetchedSong, displayStyle)
+                val (fetchedSong, meanings) = withContext(Dispatchers.IO) {
+                    songDao.getSongById(songId) to (suppliedMeanings ?: songDao.getMeaningsForSong(songId))
+                }
+                updateUI(fetchedSong, displayStyle, meanings)
             }
         } else {
-            updateUI(this, song, displayStyle)
+            updateUI(song, displayStyle, suppliedMeanings.orEmpty())
         }
     }
 
-    private fun updateUI(context: Context, song: Song?, displayStyle: DisplayStyle) {
-        val imageSource = findChordsImage(context, song?.tabfilename)
+    private fun updateUI(song: Song?, displayStyle: DisplayStyle, meanings: List<Meaning>) {
+        val imageSource = findChordsImage(this, song?.tabfilename)
         val sheet = resolveChordSheet(intent.getStringExtra(EXTRA_CHORD_MARKUP), song?.chordmarkup, imageSource)
         if (sheet == null && imageSource == null) {
             finish()
@@ -162,8 +166,6 @@ class ChordsViewerActivity : AppCompatActivity() {
             setSheetOrientation(isLandscapeImage(this, imageSource))
         }
 
-        @Suppress("DEPRECATION")
-        val meanings: List<Meaning> = intent.getParcelableArrayListExtra("MEANINGS") ?: emptyList()
         setContent {
             AppTheme {
                 ChordsViewerScreen(
@@ -257,7 +259,7 @@ private fun ChordsViewerScreen(
                     onShowMeaningChange = { showMeaningsPopup = it },
                     onDisplayLyricsPage = { },
                     onClose = onClose,
-                    beforePlayback = if (sheet != null && displayStyle == DisplayStyle.STANDARD) {
+                    beforePlayback = if (sheet != null) {
                         {
                             ChordTransposeControls(
                                 semitones,
