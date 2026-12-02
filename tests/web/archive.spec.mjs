@@ -66,6 +66,43 @@ test('a shared song link initializes search and opens lyrics, meanings and chord
     await expect(resultIds(page)).toHaveText(publicSongIds);
 });
 
+test('lyrics use the chord toolbar styling and keep the controls visible until tapped', async ({ page }) => {
+    await page.addInitScript(() => {
+        Element.prototype.requestFullscreen = () => Promise.resolve();
+    });
+    await page.clock.install();
+    await page.setViewportSize({ width: 320, height: 700 });
+    await page.goto('/?q=0012a');
+    await page.getByAltText('View Lyrics').click();
+
+    const toolbar = page.locator('#font-controls');
+    const lyrics = page.locator('#lyrics-content');
+    const close = page.locator('#popup .popup-close');
+    const increase = toolbar.getByRole('button', { name: 'A+', exact: true });
+    await expect(toolbar).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    await expect(toolbar).toHaveCSS('right', '54px');
+    await expect(increase).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    await expect(increase).toHaveCSS('width', '36px');
+    await expect(increase).toHaveCSS('height', '36px');
+    const bounds = await toolbar.boundingBox();
+    expect(bounds.x).toBeGreaterThanOrEqual(0);
+    expect(bounds.height).toBe(36);
+
+    await page.clock.fastForward(5000);
+    await expect(toolbar).toBeVisible();
+    await increase.click();
+    await expect(toolbar).toBeVisible();
+
+    await lyrics.click();
+    await expect(toolbar).toBeHidden();
+    await expect(close).toBeHidden();
+    await lyrics.press('Space');
+    await expect(toolbar).toBeVisible();
+    await expect(close).toBeVisible();
+    await close.click();
+    await expect(page.locator('#popup')).toBeHidden();
+});
+
 test('landscape lyrics fit the available width and height and keep manual controls', async ({ page }) => {
     await page.addInitScript(() => {
         Element.prototype.requestFullscreen = () => Promise.resolve();

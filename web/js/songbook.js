@@ -348,7 +348,7 @@ function showLyrics(id, title, popupid = 'popup') {
 
 				document.getElementById(popupid + "-body").innerHTML = `
                     <div class="lyrics-popup-content">
-                        <div class="font-controls" id="font-controls">
+                        <div class="viewer-toolbar font-controls" id="font-controls">
 							<div class="control-btn-grp">
 	                            <button class="control-btn" onclick="adjustFontSize(0.8696)">A-</button>
 	                            <button class="control-btn" onclick="adjustFontSize(1.15)">A+</button>
@@ -374,7 +374,7 @@ function showLyrics(id, title, popupid = 'popup') {
 							</div>
 							${meaningsButton}
                         </div>
-                        <div class="lyrics-content" id="lyrics-content"><div class="lyrics-text"></div></div>
+                        <div class="lyrics-content" id="lyrics-content" tabindex="0" aria-keyshortcuts="Enter Space"><div class="lyrics-text"></div></div>
                     </div>
                 `;
 
@@ -385,7 +385,7 @@ function showLyrics(id, title, popupid = 'popup') {
 
 			const viewer = document.querySelector(`#${popupid}-body .lyrics-popup-content`);
 			if (viewer) {
-				setupFontControls(viewer);
+				setupLyricsControls(viewer);
 				lyricsResizeObservers.set(popupid, observeLyricsLayout(viewer, songs[0]));
 			}
 			enterFullscreen();
@@ -476,20 +476,25 @@ function fitLyrics(viewer, lyrics, text, landscape) {
 	lyrics.style.lineHeight = Math.max(minLineHeight, Math.min(normalLineHeight, minLineHeight * height / textHeight));
 }
 
-function setupFontControls(viewer) {
-	const fontControls = viewer.querySelector(".font-controls");
-	let hideTimeout;
+function setupLyricsControls(viewer) {
+	const lyrics = viewer.querySelector(".lyrics-content");
+	const toolbar = viewer.querySelector(".font-controls");
 
-	function hideControls() {
-		fontControls.classList.add("hidden");
+	function toggleControls() {
+		viewer.classList.toggle("lyrics-controls-hidden");
 	}
 
-	hideTimeout = setTimeout(hideControls, 4000);
-	viewer.addEventListener("click", () => {
-		fontControls.classList.remove("hidden");
-		clearTimeout(hideTimeout);
-		hideTimeout = setTimeout(hideControls, 4000);
+	viewer.addEventListener("click", event => {
+		if (!toolbar.contains(event.target) && window.getSelection()?.isCollapsed !== false) {
+			toggleControls();
+		}
 	});
+	lyrics.addEventListener("keydown", event => {
+		if (event.key !== "Enter" && event.key !== " ") return;
+		event.preventDefault();
+		if (!event.repeat) toggleControls();
+	});
+	lyrics.focus({ preventScroll: true });
 }
 
 function adjustFontSize(change) {
@@ -605,7 +610,7 @@ async function showChords(song) {
 function createChordTransposeControls(onTranspose) {
 	const labels = texts[userLang];
 	const controls = document.createElement("div");
-	controls.className = "chord-transpose-controls";
+	controls.className = "viewer-toolbar chord-transpose-controls";
 	controls.setAttribute("role", "group");
 	controls.setAttribute("aria-label", labels.transposition);
 

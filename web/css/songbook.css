@@ -243,45 +243,48 @@ body.no-scroll {
 	text-align: center !important;
 }
 
-/* Font & Spacing Controls */
-.font-controls {
-	display: flex;
-	justify-content: center;
+/* Viewer controls */
+.viewer-toolbar {
 	position: absolute;
-	top: 10px;
-	left: 50%;
-	transform: translateX(-50%);
-	background: rgba(255, 255, 255, 0.8);
-	padding: 8px;
-	transition: opacity 0.3s ease-in-out;
 	z-index: 10;
+	top: 4px;
+	right: 54px;
+	display: flex;
+	width: max-content;
+	align-items: center;
+	border-radius: 8px;
+	background: white;
+	color: var(--text-color);
 }
 
-.font-controls.hidden {
-	opacity: 0;
-	pointer-events: none;
+.font-controls {
+	max-width: calc(100% - 58px);
+	flex-wrap: wrap;
+	justify-content: flex-end;
 }
 
-/* Control Buttons */
+.lyrics-controls-hidden .font-controls,
+.popup:has(.lyrics-controls-hidden) .popup-close {
+	display: none;
+}
+
 .control-btn-grp {
-	margin: 0 5px;
 	display: flex;
 }
 
 .control-btn {
-	padding: 5px 10px;
+	width: 36px;
+	height: 36px;
+	padding: 4px;
 	cursor: pointer;
 	font-size: 1.2rem;
-	background: var(--inner-color);
+	background: white;
 	color: var(--text-color);
-	border: 1px solid white;
-	border-color: var(--text-color);
+	border: 1px solid var(--text-color);
 	border-radius: 8px;
-	display: flex; /* Flex ensures perfect centering */
-	align-items: center; /* Vertical centering */
-	justify-content: center; /* Horizontal centering */
-	width: 40px; /* Ensures all buttons have the same width */
-	height: 40px; /* Ensures all buttons have the same height */
+	display: flex;
+	align-items: center;
+	justify-content: center;
 }
 
 /* Ensure SVG Icons Are Properly Sized */
@@ -473,11 +476,6 @@ body.no-scroll {
 	.close-audio-chords-btn {
 		top: -0px;
 	}
-	.control-btn {
-		width: 35px;
-		height: 35px;
-		padding: 7px;
-	}
 }
 
 @media ( max-width : 768px) and (orientation: portrait) {
@@ -592,26 +590,6 @@ body.no-scroll {
 	width: 100dvw;
 	height: 100dvh;
 	overflow: hidden;
-}
-
-.chord-transpose-controls {
-	position: absolute;
-	z-index: 10;
-	top: 4px;
-	right: 54px;
-	display: flex;
-	width: max-content;
-	align-items: center;
-	border-radius: 8px;
-	background: white;
-	color: var(--text-color);
-}
-
-.chord-transpose-controls .control-btn {
-	width: 36px;
-	height: 36px;
-	padding: 4px;
-	background: white;
 }
 
 .chord-transpose-controls output {
