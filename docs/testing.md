@@ -20,6 +20,8 @@ The JVM HTML report is at `app/build/reports/tests/testDebugUnitTest/index.html`
 
 Build the R8-optimized release bundle with `./gradlew :app:bundleRelease`. Keep the matching `app/build/outputs/mapping/release/mapping.txt` for crash reports. Use the release upload key to sign the bundle and test it on the Play internal track. On the optimized build, check archive sync, offline audio after an app update, Nearby sharing with an older build, and camera OCR with the configured service. Review the bundle’s DEX optimization metrics in Play Console before rollout.
 
+Release bundles include native function symbols when Gradle can extract them. The current native dependency, `androidx.graphics:graphics-path:1.1.0`, ships `libandroidx.graphics.path.so` with its debug symbols already stripped. Play Console can still warn about missing symbols for that library. To symbolicate those native frames, upload symbols that match the exact library binaries in the affected release. The R8 mapping covers Kotlin and Java stack traces separately. [Android native symbols guide](https://developer.android.com/build/include-native-symbols)
+
 ## Web
 
 Use Docker with Compose v2, Node.js 20 or newer, and npm. Playwright runs real PHP requests and Chromium UI flows against a local Apache server. MariaDB is preloaded with the synthetic schema and seed data in `tests/web/fixture.sql`.
