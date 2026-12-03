@@ -66,41 +66,61 @@ if ($diagnostics) {
 	extractionError(503, 'The Word importer cannot run with the current PHP setup.', $diagnostics);
 }
 
+$diagnostics[] = 'Song ID: ' . $id;
+$diagnostics[] = 'Word source: ' . $document;
+$diagnostics[] = 'Python importer: ' . $importer;
+
+$stdout = extractionAttempt(static fn() => tmpfile(), $diagnostics);
 $stderr = extractionAttempt(static fn() => tmpfile(), $diagnostics);
-if ($stderr === false) {
-	extractionError(503, 'PHP could not open a temporary file for Python’s error output.', $diagnostics);
+if ($stdout === false || $stderr === false) {
+	$diagnostics[] = 'PHP temporary directory: ' . sys_get_temp_dir();
+	extractionError(503, 'PHP could not open temporary files for Python’s output.', $diagnostics);
 }
 
-$process = extractionAttempt(static function () use ($importer, $document, $id, $stderr, &$pipes) {
+$process = extractionAttempt(static function () use ($importer, $document, $id, $stdout, $stderr) {
+	// Use independent files for both streams so Python never waits for PHP to drain a pipe.
 	return proc_open(
-		['python3', $importer, $document, '--exact-id', '--song', $id],
-		[0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => $stderr],
+		['python3', '-u', '-X', 'utf8', $importer, $document, '--exact-id', '--song', $id],
+		[
+			0 => ['file', '/dev/null', 'r'],
+			1 => ['file', stream_get_meta_data($stdout)['uri'], 'wb'],
+			2 => ['file', stream_get_meta_data($stderr)['uri'], 'wb'],
+		],
 		$pipes
 	);
 }, $diagnostics);
 if (!is_resource($process)) {
-	fclose($stderr);
 	$diagnostics[] = 'PHP worker PATH: ' . (getenv('PATH') ?: '(unset)');
 	extractionError(503, 'PHP could not start the Python process.', $diagnostics);
 }
-$output = stream_get_contents($pipes[1]);
-fclose($pipes[1]);
-$status = proc_close($process);
+$status = extractionAttempt(static fn() => proc_close($process), $diagnostics);
+$stdoutSize = extractionAttempt(static fn() => fstat($stdout), $diagnostics)['size'] ?? null;
+$stderrSize = extractionAttempt(static fn() => fstat($stderr), $diagnostics)['size'] ?? null;
 // Keep the end of stderr, where the importer reports its failure after any Word warnings.
-$stderrSize = fstat($stderr)['size'];
-fseek($stderr, max(0, $stderrSize - 4096));
-$details = trim((string) stream_get_contents($stderr));
+$details = extractionAttempt(
+	static fn() => stream_get_contents($stderr, 4096, max(0, ($stderrSize ?? 0) - 4096)),
+	$diagnostics
+);
 fclose($stderr);
 
 $diagnostics[] = 'Python exit status: ' . $status;
-if ($details !== '') {
-	$diagnostics[] = $details;
+$diagnostics[] = sprintf('Python output: stdout %s bytes, stderr %s bytes.', $stdoutSize ?? 'unknown', $stderrSize ?? 'unknown');
+if ($details === false) {
+	$diagnostics[] = 'PHP could not read Python’s error output.';
+} elseif (trim($details) !== '') {
+	$diagnostics[] = 'Python stderr' . ($stderrSize > 4096 ? ' (last 4096 bytes)' : '') . ":\n" . trim($details);
+} else {
+	$diagnostics[] = 'Python produced no error text.';
 }
 
 if ($status === 3) {
 	extractionError(404, 'No chord sheet for ' . $id . ' was found in Chants.docx.', $diagnostics);
 }
 if ($status !== 0) {
+	if ($status === 120) {
+		$diagnostics[] = 'Exit status 120 can mean Python failed while flushing its output. Check free space and write access in the PHP temporary directory: ' . sys_get_temp_dir();
+		$diagnostics[] = 'PHP worker PATH: ' . (getenv('PATH') ?: '(unset)');
+	}
 	error_log('Word chord extraction failed: ' . implode("\n", $diagnostics));
 	if ($status === 127) {
 		$diagnostics[] = 'PHP worker PATH: ' . (getenv('PATH') ?: '(unset)');
@@ -110,6 +130,8 @@ if ($status !== 0) {
 }
 
 require_once __DIR__ . '/../chord_markup.php';
+$output = extractionAttempt(static fn() => stream_get_contents($stdout, -1, 0), $diagnostics);
+fclose($stdout);
 $sheets = $output === false ? null : json_decode($output);
 $jsonError = $output === false ? 'PHP could not read the importer’s standard output.' : json_last_error_msg();
 $sheet = $sheets->{$id} ?? null;

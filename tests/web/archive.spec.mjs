@@ -651,7 +651,12 @@ test.describe('admin', () => {
             await extract.click();
             const status = page.locator('#chord-import-status');
             await expect(status).toContainText('No chord sheet for X001');
+            await expect(status).toContainText('Song ID: X001');
+            await expect(status).toContainText(/Word source: .*\/Chants\.docx/);
+            await expect(status).toContainText(/Python importer: .*\/import_chants\.py/);
             await expect(status).toContainText('Python exit status: 3');
+            await expect(status).toContainText(/Python output: stdout 0 bytes, stderr [1-9]\d* bytes\./);
+            await expect(status).toContainText('Python stderr');
             await expect(status).toContainText('No chord sheet in the selected export for song IDs: X001');
             await expect(input).toHaveValue(JSON.stringify(sheet));
 

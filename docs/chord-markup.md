@@ -187,10 +187,14 @@ Review the preview and save when ready.
 
 Deploy the contents of `web/` to the site’s document root, including
 `.htaccess` and `admin/chord-import/import_chants.py`. Place `Chants.docx` at
-the site root. The PHP worker needs Python 3 on its PATH, `proc_open`, and
-read access to the document and importer files.
-Extraction errors in the editor report the PHP checks and the end of the
-Python error output. The file paths are the paths checked by the PHP worker.
+the site root. The PHP worker needs Python 3 on its PATH, `proc_open`,
+read access to the document and importer, and a writable PHP temporary directory.
+Extraction errors in the editor show the song ID, paths used by PHP, exit status,
+output byte counts, and the end of Python’s error output. If Python reports exit
+status 120, check free space and write access in the reported temporary directory.
+To test a source document directly from the website root, run
+`python3 -u -X utf8 admin/chord-import/import_chants.py Chants.docx --exact-id --song 0090`
+with the relevant song ID.
 Keep Apache Basic Auth on `/admin/`. Before placing `Chants.docx` in the
 document root, verify that Apache denies direct downloads of it. The supplied
 `.htaccess` rule also blocks direct downloads of the importer script.
