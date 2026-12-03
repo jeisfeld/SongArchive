@@ -158,8 +158,9 @@ qualities such as `b5` keep their meaning and spelling. The viewer treats both
 
 The viewer adjusts the spacing between chord symbols to keep them aligned with
 the lyrics. Where a wider symbol needs more room, it shifts the following chord
-and inserts the same extra space in the corresponding lyric lines. Transposition
-applies to the displayed sheet. Audio plays in its recorded key.
+and inserts the same number of columns in the corresponding lyric lines. Inside
+a word, the first added column is a hyphen and any further columns are spaces.
+Transposition applies to the displayed sheet. Audio plays in its recorded key.
 
 ## Release the public website and Android app
 

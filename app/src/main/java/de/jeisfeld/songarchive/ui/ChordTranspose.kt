@@ -13,6 +13,8 @@ private val chordRootPattern = Regex(
 private val chordTokens = Regex("""[^\s\p{Z}\x00]+""")
 private val chordRowTokens = Regex("""\x00+|[^\s\p{Z}\x00]+""")
 private const val commentColumn = '\u0000'
+private val lyricWordEnd = Regex("""[\p{L}\p{M}]\z""")
+private val lyricWordStart = Regex("""^\p{L}""")
 
 private fun AnnotatedString.chordTextForMatching(): String {
     val comments = getStringAnnotations(chordLineCommentTag, 0, length)
@@ -73,9 +75,17 @@ internal fun ChordSheet.transpose(semitones: Int): ChordSheet {
         while (lines.getOrNull(end)?.kind == "lyrics") {
             val line = lines[end]
             val text = line.text.chordTextForMatching()
-            transposedLines[end] = line.copy(text = line.text.applyEdits(lyricInsertions.filter {
-                it.start < text.length && text[it.start] != commentColumn
-            }))
+            val edits = lyricInsertions.filter { it.start < text.length && text[it.start] != commentColumn }
+                .map { edit ->
+                    if (lyricWordEnd.containsMatchIn(text.substring(0, edit.start)) &&
+                        lyricWordStart.containsMatchIn(text.substring(edit.start))
+                    ) {
+                        edit.copy(text = "-" + edit.text.drop(1))
+                    } else {
+                        edit
+                    }
+                }
+            transposedLines[end] = line.copy(text = line.text.applyEdits(edits))
             end++
         }
         start = end

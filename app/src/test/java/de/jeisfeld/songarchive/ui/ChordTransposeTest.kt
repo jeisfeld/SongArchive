@@ -97,6 +97,24 @@ class ChordTransposeTest {
     }
 
     @Test
+    fun insertsOneHyphenBeforeAnyExtraSpacesInsideALyricWord() {
+        val result = sheet(
+            line("chords", "Fm G"),
+            line("lyrics", "sisters"),
+            line("lyrics", "sis ters"),
+            line("lyrics", "sis-ters"),
+            line("lyrics", "si\u0301sters"),
+            line("chords", "F/C G"),
+            line("lyrics", " sisters")
+        ).transpose(1).lines
+
+        assertEquals(
+            listOf("F#m G#", "sis-ters", "sis  ters", "sis -ters", "si\u0301-sters", "F#/C# G#", " sis- ters"),
+            result.map { it.text.text }
+        )
+    }
+
+    @Test
     fun transposeControlsWrapInBothDirections() {
         assertEquals(-5, cycleChordTranspose(6, 1))
         assertEquals(6, cycleChordTranspose(-5, -1))

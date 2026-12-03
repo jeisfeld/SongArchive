@@ -109,8 +109,12 @@ function transposeChordSheet(sheet, semitones) {
 		while (lines[end]?.kind === "lyrics") {
 			const line = lines[end];
 			const text = chordTextForMatching(line.runs);
-			lines[end++] = { ...line, runs: editChordRuns(line.runs, insertions.filter(edit =>
-				edit.start < text.length && text[edit.start] !== "\0")) };
+			const edits = insertions
+				.filter(edit => edit.start < text.length && text[edit.start] !== "\0")
+				.map(edit => /[\p{L}\p{M}]$/u.test(text.slice(0, edit.start)) && /^\p{L}/u.test(text.slice(edit.start))
+					? { ...edit, text: "-" + edit.text.slice(1) }
+					: edit);
+			lines[end++] = { ...line, runs: editChordRuns(line.runs, edits) };
 		}
 		start = end;
 	}

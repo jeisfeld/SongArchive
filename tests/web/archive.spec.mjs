@@ -514,6 +514,34 @@ test('transpose cycles and keeps chord columns aligned with every lyric line', a
     await expect(value).toHaveText('0');
 });
 
+test('transposition inserts a hyphen before extra spaces inside lyric words', async ({ page }) => {
+    await page.route('**/search.php?q=0012a', async route => {
+        if (route.request().method() !== 'GET') return route.continue();
+        const response = await route.fetch();
+        const songs = await response.json();
+        const sheet = JSON.parse(songs[0].chordmarkup);
+        sheet.lines = [
+            { kind: 'chords', runs: [{ text: 'Fm G' }] },
+            { kind: 'lyrics', runs: [{ text: 'sis' }, { text: 'ters', underline: 'single' }] },
+            { kind: 'lyrics', runs: [{ text: 'sis ters' }] },
+            { kind: 'chords', runs: [{ text: 'F/C G' }] },
+            { kind: 'lyrics', runs: [{ text: ' sisters' }] },
+        ];
+        songs[0].chordmarkup = JSON.stringify(sheet);
+        await route.fulfill({ response, json: songs });
+    });
+    await page.goto('/?q=0012a');
+    await page.getByRole('button', { name: 'View chords' }).click();
+    const lyrics = page.locator('.chord-sheet-lyrics .chord-sheet-main');
+
+    await page.getByRole('button', { name: 'Transpose up', exact: true }).click();
+    expect(await lyrics.allTextContents()).toEqual(['sis-ters', 'sis  ters', ' sis- ters']);
+    await expect(lyrics.first().locator('span[style]').last()).toHaveText('ters');
+
+    await page.getByRole('button', { name: /^Reset transposition/ }).click();
+    expect(await lyrics.allTextContents()).toEqual(['sisters', 'sis ters', ' sisters']);
+});
+
 test('transposition chooses one accidental spelling for the entire sheet', async ({ page }) => {
     let chords;
     await page.route('**/search.php?q=0012a', async route => {
