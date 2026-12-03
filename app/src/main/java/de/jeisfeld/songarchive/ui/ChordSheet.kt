@@ -116,7 +116,8 @@ internal data class ChordSheet(
                     }
                     ChordSheetLine(
                         kind, text, aside, row.optString("asideTone"),
-                        row.opt("paragraphStart") as? Boolean
+                        row.opt("paragraphStart") as? Boolean,
+                        alignLyrics = row.opt("alignLyrics") != false
                     )
                 }
                 if (lines.none { it.kind == "chords" && (it.text.isNotBlank() || it.aside.isNotBlank()) }) return null
@@ -175,7 +176,8 @@ internal data class ChordSheetLine(
     val text: AnnotatedString,
     val aside: String,
     val asideTone: String,
-    val paragraphStart: Boolean?
+    val paragraphStart: Boolean?,
+    val alignLyrics: Boolean = true
 )
 
 private val SheetInk = Color(0xFF171717)

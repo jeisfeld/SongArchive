@@ -26,6 +26,9 @@ DOCUMENT = """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocess
   <w:p><w:pPr><w:pStyle w:val="Additionaltext"/></w:pPr>
     <w:r><w:t>New paragraph</w:t></w:r>
   </w:p>
+  <w:p><w:pPr><w:pStyle w:val="AkkordeInstrumental"/></w:pPr>
+    <w:r><w:t>F G</w:t><w:br/><w:t>C G</w:t></w:r>
+  </w:p>
   <w:p><w:pPr><w:pStyle w:val="Liedtitel"/></w:pPr><w:r><w:t>X007</w:t><w:tab/><w:t>Another song</w:t></w:r></w:p>
   <w:p><w:pPr><w:pStyle w:val="Akkorde"/></w:pPr><w:r><w:t>D</w:t></w:r></w:p>
 </w:body></w:document>"""
@@ -62,6 +65,16 @@ class ImportChantsTest(unittest.TestCase):
             "First line", "Second line", "Third line", "New paragraph",
         ])
         self.assertEqual([line["paragraphStart"] for line in notes], [True, False, False, True])
+
+    def test_instrumental_style_disables_lyric_alignment_on_each_chord_row(self):
+        sheet = json.loads(self.run_importer().stdout)["X001"]
+        rows = [line for line in sheet["lines"] if line["kind"] == "chords"]
+
+        self.assertNotIn("alignLyrics", rows[0])
+        self.assertEqual(rows[1:], [
+            {"kind": "chords", "runs": [{"text": "F G"}], "alignLyrics": False},
+            {"kind": "chords", "runs": [{"text": "C G"}], "alignLyrics": False},
+        ])
 
     def run_importer(self, *options):
         return subprocess.run(

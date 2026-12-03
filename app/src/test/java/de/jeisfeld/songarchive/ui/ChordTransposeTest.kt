@@ -99,6 +99,19 @@ class ChordTransposeTest {
     }
 
     @Test
+    fun instrumentalChordsTransposeWithoutShiftingOtherRows() {
+        val instrumental = line("chords", "F/C G").copy(alignLyrics = false)
+        val vocalChords = line("chords", "Fm G")
+        val lyrics = line("lyrics", "sisters")
+        val result = sheet(instrumental, lyrics, vocalChords, instrumental, lyrics).transpose(1).lines
+
+        assertEquals(
+            listOf("F#/C# G#", "sisters", "F#m G#", "F#/C# G#", "sis-ters"),
+            result.map { it.text.text }
+        )
+    }
+
+    @Test
     fun insertsOneHyphenBeforeAnyExtraSpacesInsideALyricWord() {
         val result = sheet(
             line("chords", "Fm G"),

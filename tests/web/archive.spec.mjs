@@ -526,6 +526,11 @@ test('transposition inserts a hyphen before extra spaces inside lyric words', as
             { kind: 'lyrics', runs: [{ text: 'sis ters' }] },
             { kind: 'chords', runs: [{ text: 'F/C G' }] },
             { kind: 'lyrics', runs: [{ text: ' sisters' }] },
+            { kind: 'chords', alignLyrics: false, runs: [{ text: 'F/C G' }] },
+            { kind: 'lyrics', runs: [{ text: ' sisters' }] },
+            { kind: 'chords', runs: [{ text: 'Fm G' }] },
+            { kind: 'chords', alignLyrics: false, runs: [{ text: 'F/C G' }] },
+            { kind: 'lyrics', runs: [{ text: ' sisters' }] },
         ];
         songs[0].chordmarkup = JSON.stringify(sheet);
         await route.fulfill({ response, json: songs });
@@ -535,11 +540,13 @@ test('transposition inserts a hyphen before extra spaces inside lyric words', as
     const lyrics = page.locator('.chord-sheet-lyrics .chord-sheet-main');
 
     await page.getByRole('button', { name: 'Transpose up', exact: true }).click();
-    expect(await lyrics.allTextContents()).toEqual(['sis-ters', 'sis  ters', ' sis- ters']);
+    expect(await lyrics.allTextContents()).toEqual(['sis-ters', 'sis  ters', ' sis- ters', ' sisters', ' si-sters']);
+    const chords = page.locator('.chord-sheet-chords .chord-sheet-main');
+    expect(await chords.allTextContents()).toEqual(['F#m G#', 'F#/C# G#', 'F#/C# G#', 'F#m G#', 'F#/C# G#']);
     await expect(lyrics.first().locator('span[style]').last()).toHaveText('ters');
 
     await page.getByRole('button', { name: /^Reset transposition/ }).click();
-    expect(await lyrics.allTextContents()).toEqual(['sisters', 'sis ters', ' sisters']);
+    expect(await lyrics.allTextContents()).toEqual(['sisters', 'sis ters', ' sisters', ' sisters', ' sisters']);
 });
 
 test('transposition chooses one accidental spelling for the entire sheet', async ({ page }) => {

@@ -67,9 +67,12 @@ internal fun ChordSheet.transpose(semitones: Int): ChordSheet {
                 token
             }.toList()
         }
-        val lyricInsertions = alignChordColumns(chordRows)
+        val lyricInsertions = alignChordColumns(chordRows.filterIndexed { index, _ ->
+            lines[start + index].alignLyrics
+        })
         chordRows.forEachIndexed { index, tokens ->
             val line = lines[start + index]
+            if (!line.alignLyrics) alignChordColumns(listOf(tokens))
             transposedLines[start + index] = line.copy(text = line.text.applyEdits(chordRowEdits(tokens, line.text.length)))
         }
         while (lines.getOrNull(end)?.kind == "lyrics") {

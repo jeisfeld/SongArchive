@@ -60,29 +60,11 @@ function transposeChordSheet(sheet, semitones) {
 			return { line, text, tokens, end: -1 };
 		});
 
-		// Share additional columns across alternate chord rows and every lyric row below them.
-		const columns = new Map();
-		for (const row of rows) {
-			for (const token of row.tokens) {
-				if (!columns.has(token.start)) columns.set(token.start, []);
-				columns.get(token.start).push({ row, token });
-			}
-		}
-		const insertions = [];
-		let added = 0;
-		for (const [column, entries] of [...columns].sort(([a], [b]) => a - b)) {
-			const extra = Math.max(0, ...entries.map(({ row, token }) => row.end + token.minGap - column - added));
-			if (extra > 0) {
-				insertions.push({ start: column, end: column, text: " ".repeat(extra) });
-				added += extra;
-			}
-			for (const { row, token } of entries) {
-				token.column = column + added;
-				row.end = token.column + token.length;
-			}
-		}
+		const insertions = alignChordRows(rows.filter(({ line }) => line.alignLyrics !== false));
 
-		rows.forEach(({ line, text, tokens }, index) => {
+		rows.forEach((row, index) => {
+			const { line, text, tokens } = row;
+			if (line.alignLyrics === false) alignChordRows([row]);
 			const edits = [];
 			let originalEnd = 0;
 			let transposedEnd = 0;
@@ -119,6 +101,30 @@ function transposeChordSheet(sheet, semitones) {
 		start = end;
 	}
 	return { ...sheet, lines };
+}
+
+function alignChordRows(rows) {
+	const columns = new Map();
+	for (const row of rows) {
+		for (const token of row.tokens) {
+			if (!columns.has(token.start)) columns.set(token.start, []);
+			columns.get(token.start).push({ row, token });
+		}
+	}
+	const insertions = [];
+	let added = 0;
+	for (const [column, entries] of [...columns].sort(([a], [b]) => a - b)) {
+		const extra = Math.max(0, ...entries.map(({ row, token }) => row.end + token.minGap - column - added));
+		if (extra > 0) {
+			insertions.push({ start: column, end: column, text: " ".repeat(extra) });
+			added += extra;
+		}
+		for (const { row, token } of entries) {
+			token.column = column + added;
+			row.end = token.column + token.length;
+		}
+	}
+	return insertions;
 }
 
 function transposedChordName(root, semitones) {

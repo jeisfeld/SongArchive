@@ -162,6 +162,17 @@ and inserts the same number of columns in the corresponding lyric lines. Inside
 a word, the first added column is a hyphen and any further columns are spaces.
 Transposition applies to the displayed sheet. Audio plays in its recorded key.
 
+For instrumental chords, set `"alignLyrics": false` on the chord row:
+
+```json
+{"kind": "chords", "alignLyrics": false, "runs": [{"text": "F C G"}]}
+```
+
+The row still transposes and makes room for longer chords within its own line.
+It shares no spacing adjustments with the lyrics or neighboring chord rows.
+In Word, use a paragraph style named `AkkordeInstrumental` for these rows.
+You can base this style on the regular `Akkorde` style.
+
 ## Release the public website and Android app
 
 Deploy the updated `web/` files together so the public viewer and editor can

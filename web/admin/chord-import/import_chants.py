@@ -16,6 +16,7 @@ SONG_ID = re.compile(r"[XY0-9][0-9]{3}[a-z]?")
 HEADING = re.compile(rf"^({SONG_ID.pattern})(?:\s+|$)", re.IGNORECASE)
 LINE_KINDS = {
     "Akkorde": "chords",
+    "AkkordeInstrumental": "chords",
     "Text": "lyrics",
     "TextEnde": "lyrics",
     "Additionaltext": "note",
@@ -71,13 +72,15 @@ def run_parts(paragraph):
                 yield SYMBOLS[symbol], formatting
 
 
-def styled_lines(parts, kind):
+def styled_lines(parts, kind, *, align_lyrics=True):
     runs, aside = [], []
     after_tab = False
     paragraph_start = True
     for text, formatting in [*parts, ("\n", {})]:
         if text == "\n":
             line = {"kind": kind, "runs": runs}
+            if not align_lyrics:
+                line["alignLyrics"] = False
             if kind == "note":
                 line["paragraphStart"] = paragraph_start
                 paragraph_start = False
@@ -184,7 +187,9 @@ def read_document(path):
             sheet["lines"] = []
             sections[normalize_id(match[1])].append(sheet)
         elif sheet is not None and style in LINE_KINDS:
-            sheet["lines"].extend(styled_lines(run_parts(paragraph), LINE_KINDS[style]))
+            sheet["lines"].extend(styled_lines(
+                run_parts(paragraph), LINE_KINDS[style], align_lyrics=style != "AkkordeInstrumental"
+            ))
     if not sections:
         raise ValueError("No song headings with the Liedtitel style were found")
     return sections
