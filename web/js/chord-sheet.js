@@ -83,7 +83,13 @@ function renderChordHeading(sheet) {
 
 	const header = document.createElement("header");
 	const title = document.createElement("h2");
-	appendRuns(title, runsFor(0, sheet.title));
+	if (typeof sheet.comment === "string") {
+		title.textContent = sheet.title;
+		const comment = sheet.comment.trim();
+		if (comment) appendRuns(title, [{ text: (sheet.title ? " " : "") + comment, tone: "comment" }]);
+	} else {
+		appendRuns(title, runsFor(0, sheet.title));
+	}
 	const credits = [];
 	const capo = [];
 	sheet.details.forEach((detail, index) => {

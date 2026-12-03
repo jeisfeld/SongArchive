@@ -116,8 +116,16 @@ internal data class ChordSheet(
                 }
                 if (lines.none { it.kind == "chords" && (it.text.isNotBlank() || it.aside.isNotBlank()) }) return null
                 val headingRuns = sheet.optJSONArray("headingRuns")
+                val comment = sheet.opt("comment") as? String
                 ChordSheet(
-                    readHeadingText(title, headingRuns?.optJSONArray(0)),
+                    if (comment == null) readHeadingText(title, headingRuns?.optJSONArray(0)) else {
+                        buildAnnotatedString {
+                            append(title)
+                            if (comment.isNotBlank()) {
+                                appendHeadingComment(if (title.isEmpty()) comment.trim() else " ${comment.trim()}")
+                            }
+                        }
+                    },
                     chordSheetHeadingDetails(List(details.length()) {
                         val detail = details.opt(it) as? String ?: return null
                         readHeadingText(detail, headingRuns?.optJSONArray(it + 1))
@@ -138,17 +146,21 @@ private fun readHeadingText(text: String, runs: JSONArray?): AnnotatedString {
             val run = runs.optJSONObject(index)
             val part = run?.optString("text").orEmpty()
             if (run?.optString("tone") == "comment") {
-                pushStringAnnotation(headingCommentTag, "comment")
-                withStyle(SpanStyle(color = chordSheetColor("comment"), fontWeight = FontWeight.Normal)) {
-                    append(part)
-                }
-                pop()
+                appendHeadingComment(part)
             } else {
                 append(part)
             }
         }
     }
     return styled.takeIf { it.text == text } ?: AnnotatedString(text)
+}
+
+private fun AnnotatedString.Builder.appendHeadingComment(text: String) {
+    pushStringAnnotation(headingCommentTag, "comment")
+    withStyle(SpanStyle(color = chordSheetColor("comment"), fontWeight = FontWeight.Normal)) {
+        append(text)
+    }
+    pop()
 }
 
 internal data class ChordSheetHeadingDetails(val credits: List<AnnotatedString>, val capo: List<String>)

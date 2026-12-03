@@ -151,6 +151,21 @@ class ChordSheetTest {
     }
 
     @Test
+    fun compactHeadingShowsTheCommentAndKeepsTitleCreditsAndCapoSeparate() {
+        val markup = """{
+            "version":1,"title":"Morning River","comment":"(live)","details":["Ada Example","Capo 2"],
+            "lines":[{"kind":"chords","runs":[{"text":"Am"}]}]
+        }"""
+        val sheet = requireNotNull(ChordSheet.parse(markup))
+
+        assertEquals("Morning River (live)", sheet.title.text)
+        assertEquals(FontWeight.Normal, sheet.title.spanStyles.single().item.fontWeight)
+        assertEquals("Morning River", sheet.forFocusMode().title.text)
+        assertEquals(listOf("Ada Example"), sheet.headingDetails.credits.map { it.text })
+        assertEquals(listOf("Capo 2"), sheet.headingDetails.capo)
+    }
+
+    @Test
     fun receivedSheetWinsOverLocalMarkupAndWorksWithoutACatalogEntry() {
         val local = """{"version":1,"title":"Local","details":[],"lines":[{"kind":"chords","runs":[{"text":"Am"}]}]}"""
         val received = local.replace("Local", "Received").replace("Am", "D")

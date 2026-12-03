@@ -6,6 +6,47 @@ opens valid chord text by default. It uses the existing chord image when the
 text is missing, invalid, or disabled. A locally attached image takes priority
 on Android. The app detects chord text changes even when the image ZIP is current.
 
+## Heading format and database migration
+
+New imports use the existing version 1 format, with the heading stored as
+`title`, an optional `comment` string, and `details`:
+
+```json
+{
+  "version": 1,
+  "title": "Morning River",
+  "comment": "[A quiet song]",
+  "details": ["Ada Example", "Capo 2"],
+  "lines": [{"kind": "chords", "runs": [{"text": "Am"}]}]
+}
+```
+
+The comment appears after the title in gray. Multiple marked sections in a
+legacy title are grouped there in their original order. Notes within credits
+or other details stay in their detail strings. Older Android apps read the same
+title, details, and chord rows and omit the separate comment. Updated viewers
+also read the old `headingRuns` format.
+
+Deploy the updated website, including the root `.htaccess`, and keep Apache
+Basic Auth enabled for `/admin/`. Back up the database, then open
+`/admin/chord-import/migrate_chord_headings.php` in your browser and sign in.
+The page lists the song IDs it would update. Select **Apply migration** to
+make the changes in a transaction.
+
+The same migration is available from the website document root with a PHP CLI
+binary, mysqli, and the site's database configuration:
+
+```sh
+php admin/chord-import/migrate_chord_headings.php
+php admin/chord-import/migrate_chord_headings.php --apply
+```
+
+The first command lists the song IDs it would update. The second applies the
+changes. Both migration entry points preserve chord rows, details, disabled
+flags, and other sheet fields. They skip invalid sheets and a second run has no
+eligible rows. Android picks up the changes on its next archive sync.
+The admin editor also converts legacy headings when saving.
+
 ## Generate an import
 
 From the repository root, use Python 3 with `Chants.docx` and `chants.zip`:
@@ -65,8 +106,8 @@ opens the annotation column for pitch hints or repeats. Titles and their
 tab-separated details carry credits, references,
 and capo information. The viewer places the title on the left, centers credits
 in the space between the title and capo, and aligns the capo with the right
-edge. It scales the headline separately so it fits on one line. Re-export and
-reimport to preserve gray comments in regular weight from the Word headings.
+edge. It scales the headline separately so it fits on one line. Text styled as
+a comment in the title field in Word becomes the separate `comment` string.
 Red additional text uses a smaller font than the chords and lyrics, and each
 red line shrinks further if needed to fit its row. Wide sheets with additional
 verses can scale further to fit a short landscape display. The viewer adds

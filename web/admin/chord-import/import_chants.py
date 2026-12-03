@@ -167,16 +167,21 @@ def read_document(path):
                 continue
             start = len(raw_heading) - len(raw_heading.lstrip()) + match.end()
             title, *details = heading_fields(parts, start)
-            fields = [title, *(detail for detail in details if detail)]
-            title_text, *detail_texts = ["".join(run["text"] for run in field) for field in fields]
+            full_title = "".join(run["text"] for run in title)
+            title_text = " ".join("".join(
+                run["text"] for run in title if run.get("tone") != "comment"
+            ).split())
+            comment = " ".join(" ".join(
+                run["text"] for run in title if run.get("tone") == "comment"
+            ).split())
             sheet = {
                 "version": 1,
-                "title": title_text,
-                "details": detail_texts,
-                "lines": [],
+                "title": title_text or full_title,
             }
-            if any(run.get("tone") == "comment" for field in fields for run in field):
-                sheet["headingRuns"] = fields
+            if title_text and comment:
+                sheet["comment"] = comment
+            sheet["details"] = ["".join(run["text"] for run in field) for field in details if field]
+            sheet["lines"] = []
             sections[normalize_id(match[1])].append(sheet)
         elif sheet is not None and style in LINE_KINDS:
             sheet["lines"].extend(styled_lines(run_parts(paragraph), LINE_KINDS[style]))

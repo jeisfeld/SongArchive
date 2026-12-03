@@ -1,6 +1,6 @@
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
   <w:body>
-    <w:p><w:pPr><w:pStyle w:val="Liedtitel"/></w:pPr><w:r><w:t>Y911a Word Practice Song</w:t></w:r></w:p>
+    <w:p><w:pPr><w:pStyle w:val="Liedtitel"/></w:pPr><w:r><w:t>Y911a Word Practice Song</w:t></w:r><w:r><w:rPr><w:rStyle w:val="Texterklrung"/></w:rPr><w:t xml:space="preserve"> [Rehearsal]</w:t></w:r></w:p>
     <w:p><w:pPr><w:pStyle w:val="Akkorde"/></w:pPr><w:r><w:t>Am       G</w:t></w:r></w:p>
     <w:p><w:pPr><w:pStyle w:val="Text"/></w:pPr><w:r><w:t>A fictional verse</w:t></w:r></w:p>
     <w:p><w:pPr><w:pStyle w:val="Liedtitel"/></w:pPr><w:r><w:t>0159 First Arrangement</w:t></w:r></w:p>

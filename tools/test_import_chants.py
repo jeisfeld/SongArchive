@@ -42,16 +42,14 @@ class ImportChantsTest(unittest.TestCase):
             images.writestr("X001 Morning River.jpg", b"")
             images.writestr("X004 Image only.jpg", b"")
 
-    def test_heading_preserves_comment_runs_and_plain_fields(self):
+    def test_heading_stores_title_comment_once_and_keeps_details_as_text(self):
         sheet = json.loads(self.run_importer().stdout)["X001"]
 
-        self.assertEqual(sheet["title"], "Morning River [A quiet song]")
+        self.assertEqual(sheet["version"], 1)
+        self.assertEqual(sheet["title"], "Morning River")
+        self.assertEqual(sheet["comment"], "[A quiet song]")
         self.assertEqual(sheet["details"], ["(Ada Example) [Translation]", "Capo 2"])
-        self.assertEqual(sheet["headingRuns"], [
-            [{"text": "Morning River"}, {"text": " [A quiet song]", "tone": "comment"}],
-            [{"text": "(Ada Example)"}, {"text": " [Translation]", "tone": "comment"}],
-            [{"text": "Capo 2"}],
-        ])
+        self.assertNotIn("headingRuns", sheet)
 
     def test_additional_text_distinguishes_line_breaks_from_paragraphs(self):
         lines = json.loads(self.run_importer().stdout)["X001"]["lines"]
