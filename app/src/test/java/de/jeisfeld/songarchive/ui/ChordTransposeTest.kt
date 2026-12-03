@@ -55,7 +55,7 @@ class ChordTransposeTest {
     }
 
     @Test
-    fun focusModeRemovesCommentOnlyRowsAndKeepsIntentionalBlankRows() {
+    fun focusModeRemovesRowsWithOnlyHiddenContentAndKeepsIntentionalBlankRows() {
         val commentOnly = line("note", "").copy(text = buildAnnotatedString {
             append("  ")
             pushStringAnnotation(chordLineCommentTag, "")
@@ -63,12 +63,14 @@ class ChordTransposeTest {
             pop()
         })
         val blank = line("lyrics", "  ")
-        val chords = line("chords", "Am")
-        val original = sheet(chords, commentOnly, blank)
+        val chords = line("chords", "Am").copy(aside = "Repeat")
+        val asideOnly = blank.copy(aside = "Sing softly")
+        val commentAndAside = commentOnly.copy(aside = "Then repeat")
+        val original = sheet(chords, commentOnly, asideOnly, commentAndAside, blank)
 
-        assertEquals(listOf(chords, blank), original.forFocusMode().lines)
-        assertEquals(listOf(chords, commentOnly, blank), original.lines)
-        assertEquals(emptyList<ChordSheetLine>(), sheet(commentOnly).forFocusMode().lines)
+        assertEquals(listOf(chords.copy(aside = ""), blank), original.forFocusMode().lines)
+        assertEquals(listOf(chords, commentOnly, asideOnly, commentAndAside, blank), original.lines)
+        assertEquals(emptyList<ChordSheetLine>(), sheet(asideOnly, commentAndAside).forFocusMode().lines)
     }
 
     @Test

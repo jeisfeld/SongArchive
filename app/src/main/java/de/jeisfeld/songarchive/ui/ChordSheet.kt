@@ -215,7 +215,7 @@ internal fun ChordSheet.forFocusMode(): ChordSheet = copy(
     lines = lines.mapNotNull { line ->
         val text = line.text.withoutComments(chordLineCommentTag)
         when {
-            text.isBlank() && line.text.isNotBlank() && line.aside.isBlank() -> null
+            text.isBlank() && (line.text.isNotBlank() || line.aside.isNotBlank()) -> null
             text === line.text && line.aside.isEmpty() -> line
             else -> line.copy(text = text, aside = "")
         }

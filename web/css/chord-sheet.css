@@ -33,7 +33,7 @@
 
 .chord-sheet-focused .chord-sheet-aside,
 .chord-sheet-focused .chord-sheet-tone-comment,
-.chord-sheet-focused .chord-sheet-comment-only,
+.chord-sheet-focused .chord-sheet-row-hidden-in-focus,
 .chord-sheet-focused header :is(.chord-sheet-credits, .chord-sheet-capo),
 #popup:has(.chord-sheet-focused) :is(.chord-transpose-controls, .popup-close) {
 	display: none;

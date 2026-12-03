@@ -54,7 +54,7 @@ function renderChordSheet(sheet, { preview = false, importNotice = "" } = {}) {
 			if (run.italic) span.style.fontStyle = "italic";
 			main.append(span);
 		}
-		if (hasComment && !hasOtherText && !line.aside?.trim()) row.classList.add("chord-sheet-comment-only");
+		if (!hasOtherText && (hasComment || line.aside?.trim())) row.classList.add("chord-sheet-row-hidden-in-focus");
 		row.append(main);
 		if (line.aside) {
 			const aside = document.createElement("span");

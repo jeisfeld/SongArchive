@@ -905,6 +905,8 @@ test.describe('admin', () => {
             sheet.lines[0].runs.push({ text: ' [F F F F]', tone: 'comment' });
             sheet.lines.push(
                 { kind: 'note', runs: [{ text: '  ' }, { text: 'Comment-only row', tone: 'comment' }] },
+                { kind: 'lyrics', runs: [], aside: 'Aside-only row' },
+                { kind: 'lyrics', runs: [{ text: 'Comment and aside row', tone: 'comment' }], aside: 'Repeat softly' },
                 { kind: 'lyrics', runs: [{ text: '  ' }] },
             );
             songs[0].chordmarkup = JSON.stringify(sheet);
@@ -917,6 +919,8 @@ test.describe('admin', () => {
         const titleComment = heading.locator('h2 .chord-sheet-tone-comment');
         const rowComment = page.locator('.chord-sheet-chords .chord-sheet-tone-comment');
         const commentOnlyRow = page.locator('.chord-sheet-row').filter({ hasText: 'Comment-only row' });
+        const asideOnlyRow = page.locator('.chord-sheet-row').filter({ hasText: 'Aside-only row' });
+        const commentAndAsideRow = page.locator('.chord-sheet-row').filter({ hasText: 'Comment and aside row' });
         const blankRow = page.locator('.chord-sheet-lyrics').last();
         const alternate = page.locator('.chord-sheet-main .chord-sheet-tone-alternate');
         await expect(titleComment).toHaveCSS('color', 'rgb(117, 117, 117)');
@@ -925,6 +929,8 @@ test.describe('admin', () => {
         await expect(rowComment).toHaveCSS('font-family', commentFont);
         await expect(rowComment).toHaveCSS('color', 'rgb(117, 117, 117)');
         await expect(commentOnlyRow).toBeVisible();
+        await expect(asideOnlyRow).toBeVisible();
+        await expect(commentAndAsideRow).toBeVisible();
         await expect(alternate).toHaveCSS('font-family', 'ui-monospace, monospace');
         await expect(alternate).toHaveCSS('color', 'rgb(98, 172, 230)');
         await expect(heading.locator('h2')).toHaveCSS('font-weight', '700');
@@ -950,6 +956,8 @@ test.describe('admin', () => {
         await expect(titleComment).toBeHidden();
         await expect(rowComment).toBeHidden();
         await expect(commentOnlyRow).toHaveCSS('display', 'none');
+        await expect(asideOnlyRow).toHaveCSS('display', 'none');
+        await expect(commentAndAsideRow).toHaveCSS('display', 'none');
         await expect(blankRow).toBeVisible();
         await expect(alternate).toBeVisible();
         await expect(credits).toBeHidden();
@@ -960,6 +968,8 @@ test.describe('admin', () => {
         await expect(titleComment).toBeVisible();
         await expect(rowComment).toBeVisible();
         await expect(commentOnlyRow).toBeVisible();
+        await expect(asideOnlyRow).toBeVisible();
+        await expect(commentAndAsideRow).toBeVisible();
         await expect(credits).toBeVisible();
         await expect(capo).toBeVisible();
         await page.getByRole('button', { name: 'Transpose up', exact: true }).click();
