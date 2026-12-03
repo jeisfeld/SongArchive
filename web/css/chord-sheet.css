@@ -32,7 +32,9 @@
 }
 
 .chord-sheet-focused .chord-sheet-aside,
-.chord-sheet-focused header :is(.chord-sheet-credits, .chord-sheet-capo, .chord-sheet-tone-comment),
+.chord-sheet-focused .chord-sheet-tone-comment,
+.chord-sheet-focused .chord-sheet-comment-only,
+.chord-sheet-focused header :is(.chord-sheet-credits, .chord-sheet-capo),
 #popup:has(.chord-sheet-focused) :is(.chord-transpose-controls, .popup-close) {
 	display: none;
 }
@@ -73,6 +75,11 @@
 	contain: inline-size;
 	white-space: nowrap;
 	color: #16704b;
+}
+
+.chord-sheet h2,
+.chord-sheet-tone-comment {
+	font-family: Arial, sans-serif;
 }
 
 .chord-sheet h2 {

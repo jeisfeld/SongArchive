@@ -36,6 +36,42 @@ class ChordTransposeTest {
     }
 
     @Test
+    fun markedCommentsKeepTheirTextAndDoNotVoteOnAccidentalSpelling() {
+        val chords = buildAnnotatedString {
+            append("A ")
+            pushStringAnnotation(chordLineCommentTag, "")
+            append("[F F F F]")
+            pop()
+            append(" C")
+        }
+        val transposed = sheet(line("chords", "").copy(text = chords), line("chords", "D")).transpose(1)
+        val result = transposed.lines
+
+        assertEquals("Bb [F F F F] Db", result.first().text.text)
+        assertEquals("Eb", result.last().text.text)
+        val comment = result.first().text.getStringAnnotations(chordLineCommentTag, 0, result.first().text.length).single()
+        assertEquals("[F F F F]", result.first().text.text.substring(comment.start, comment.end))
+        assertEquals(listOf("Bb  Db", "Eb"), transposed.forFocusMode().lines.map { it.text.text })
+    }
+
+    @Test
+    fun focusModeRemovesCommentOnlyRowsAndKeepsIntentionalBlankRows() {
+        val commentOnly = line("note", "").copy(text = buildAnnotatedString {
+            append("  ")
+            pushStringAnnotation(chordLineCommentTag, "")
+            append("Comment-only row")
+            pop()
+        })
+        val blank = line("lyrics", "  ")
+        val chords = line("chords", "Am")
+        val original = sheet(chords, commentOnly, blank)
+
+        assertEquals(listOf(chords, blank), original.forFocusMode().lines)
+        assertEquals(listOf(chords, commentOnly, blank), original.lines)
+        assertEquals(emptyList<ChordSheetLine>(), sheet(commentOnly).forFocusMode().lines)
+    }
+
+    @Test
     fun growingChordsShareExtraColumnsWithAlternateChordsAndEveryFollowingLyric() {
         val underlined = buildAnnotatedString {
             append("la la ")

@@ -4,6 +4,11 @@ const flatChordSpellings = { "C#": "Db", "F#": "Gb", "G#": "Ab" };
 const chordRootPitches = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11, H: 11 };
 const chordRootPattern = /(^|[\[(/:.,…→–-])([A-H])([#b♯♭]?)(?=(?:maj|min|sus|add|dim|aug|omit|no|[mM°ºøØΔ∆0-9+#b♯♭])*($|[\[\]()/,:.…→–-]))/gu;
 
+function chordTextForMatching(runs) {
+	// Reserve the comment's columns without interpreting its text as chords.
+	return runs.map(run => run.tone === "comment" ? "\0".repeat(run.text.length) : run.text).join("");
+}
+
 function cycleChordTranspose(value, step) {
 	const offset = value + step + 5;
 	return ((offset % 12) + 12) % 12 - 5;
@@ -14,8 +19,8 @@ function transposeChordSheet(sheet, semitones) {
 	let accidentalBalance = 0;
 	for (const line of sheet.lines) {
 		if (line.kind !== "chords") continue;
-		const text = line.runs.map(run => run.text).join("");
-		for (const token of text.matchAll(/\S+/gu)) {
+		const text = chordTextForMatching(line.runs);
+		for (const token of text.matchAll(/[^\s\0]+/gu)) {
 			for (const root of token[0].matchAll(chordRootPattern)) {
 				const name = transposedChordName(root, semitones);
 				if (name in flatChordSpellings) accidentalBalance++;
@@ -34,19 +39,23 @@ function transposeChordSheet(sheet, semitones) {
 		while (lines[end]?.kind === "chords") end++;
 
 		const rows = lines.slice(start, end).map(line => {
-			const text = line.runs.map(run => run.text).join("");
-			const tokens = Array.from(text.matchAll(/\S+/gu), match => {
+			const text = chordTextForMatching(line.runs);
+			let previousEnd = -1;
+			const tokens = Array.from(text.matchAll(/\0+|[^\s\0]+/gu), match => {
 				const edits = Array.from(match[0].matchAll(chordRootPattern), root => {
 					const from = match.index + root.index + root[1].length;
 					const name = transposedChordName(root, semitones);
 					return { start: from, end: from + 1 + root[3].length, text: spellings[name] ?? name };
 				});
-				return {
+				const token = {
 					start: match.index,
 					end: match.index + match[0].length,
+					minGap: match.index === previousEnd ? 0 : 1,
 					length: match[0].length + edits.reduce((sum, edit) => sum + edit.text.length - (edit.end - edit.start), 0),
 					edits
 				};
+				previousEnd = token.end;
+				return token;
 			});
 			return { line, text, tokens, end: -1 };
 		});
@@ -62,7 +71,7 @@ function transposeChordSheet(sheet, semitones) {
 		const insertions = [];
 		let added = 0;
 		for (const [column, entries] of [...columns].sort(([a], [b]) => a - b)) {
-			const extra = Math.max(0, ...entries.map(({ row }) => row.end + 1 - column - added));
+			const extra = Math.max(0, ...entries.map(({ row, token }) => row.end + token.minGap - column - added));
 			if (extra > 0) {
 				insertions.push({ start: column, end: column, text: " ".repeat(extra) });
 				added += extra;
@@ -99,8 +108,9 @@ function transposeChordSheet(sheet, semitones) {
 
 		while (lines[end]?.kind === "lyrics") {
 			const line = lines[end];
-			const length = line.runs.reduce((sum, run) => sum + run.text.length, 0);
-			lines[end++] = { ...line, runs: editChordRuns(line.runs, insertions.filter(edit => edit.start < length)) };
+			const text = chordTextForMatching(line.runs);
+			lines[end++] = { ...line, runs: editChordRuns(line.runs, insertions.filter(edit =>
+				edit.start < text.length && text[edit.start] !== "\0")) };
 		}
 		start = end;
 	}

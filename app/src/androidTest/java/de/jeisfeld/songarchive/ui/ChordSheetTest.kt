@@ -128,39 +128,22 @@ class ChordSheetTest {
     }
 
     @Test
-    fun focusModeHidesMarkedTitleCommentsAndHeadingDetails() {
-        val markup = """
-            {
-                "version": 1,
-                "title": "Morning [alternate] River (live) [translation]",
-                "details": ["Ada Example", "Capo 2"],
-                "headingRuns": [[
-                    {"text": "Morning"}, {"text": " [alternate]", "tone": "comment"},
-                    {"text": " River (live)"}, {"text": " [translation]", "tone": "comment"}
-                ]],
-                "lines": [{"kind": "chords", "runs": [{"text": "Am"}]}]
-            }
-        """.trimIndent()
-        val sheet = requireNotNull(ChordSheet.parse(markup))
-        val focused = sheet.forFocusMode()
-
-        assertEquals("Morning River (live)", focused.title.text)
-        assertEquals(ChordSheetHeadingDetails(emptyList(), emptyList()), focused.headingDetails)
-        assertEquals("Morning [alternate] River (live) [translation]", sheet.title.text)
-        assertEquals(listOf("Capo 2"), sheet.headingDetails.capo)
-    }
-
-    @Test
     fun compactHeadingShowsTheCommentAndKeepsTitleCreditsAndCapoSeparate() {
         val markup = """{
             "version":1,"title":"Morning River","comment":"(live)","details":["Ada Example","Capo 2"],
-            "lines":[{"kind":"chords","runs":[{"text":"Am"}]}]
+            "lines":[{"kind":"chords","runs":[{"text":"Am"},{"text":" [F]","tone":"comment"}]}]
         }"""
         val sheet = requireNotNull(ChordSheet.parse(markup))
 
         assertEquals("Morning River (live)", sheet.title.text)
         assertEquals(FontWeight.Normal, sheet.title.spanStyles.single().item.fontWeight)
+        val titleComment = sheet.title.spanStyles.single().item
+        val lineComment = sheet.lines.single().text.spanStyles.last().item
+        assertEquals(titleComment.fontFamily, lineComment.fontFamily)
+        assertEquals(titleComment.color, lineComment.color)
+        assertEquals(FontWeight.Normal, lineComment.fontWeight)
         assertEquals("Morning River", sheet.forFocusMode().title.text)
+        assertEquals("Am", sheet.forFocusMode().lines.single().text.text)
         assertEquals(listOf("Ada Example"), sheet.headingDetails.credits.map { it.text })
         assertEquals(listOf("Capo 2"), sheet.headingDetails.capo)
     }

@@ -40,7 +40,7 @@ VALUES
      '{"version":1,"title":"Hidden Rehearsal","details":[],"lines":[{"kind":"chords","runs":[{"text":"F"}]}]}', NULL, 'private rehearsal.mp3', NULL),
     ('X002', 'Private image fixture', 'A private song', NULL, NULL, NULL, NULL, NULL, 'private.jpg', NULL, NULL),
     ('Y001', 'Local Rehearsal', 'A local song', NULL, NULL, NULL, NULL,
-     '{"version":1,"enabled":false,"title":"Local Rehearsal [Practice]","headingRuns":[[{"text":"Local Rehearsal"},{"text":" [Practice]","tone":"comment"}]],"details":[],"lines":[{"kind":"chords","runs":[{"text":"E"}]}]}', NULL, NULL, NULL);
+     '{"version":1,"enabled":false,"title":"Local Rehearsal","comment":"[Practice]","details":[],"lines":[{"kind":"chords","runs":[{"text":"E"}]}]}', NULL, NULL, NULL);
 
 INSERT INTO meaning (id, title, meaning)
 VALUES (17, 'Context', 'A fictional translation'), (18, 'Pronunciation', 'Sing gently');

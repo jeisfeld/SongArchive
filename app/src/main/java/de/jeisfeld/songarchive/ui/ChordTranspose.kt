@@ -10,7 +10,18 @@ private val chordRootPitches = mapOf('C' to 0, 'D' to 2, 'E' to 4, 'F' to 5, 'G'
 private val chordRootPattern = Regex(
     """(^|[\[(/:.,…→–-])([A-H])([#b♯♭]?)(?=(?:maj|min|sus|add|dim|aug|omit|no|[mM°ºøØΔ∆0-9+#b♯♭])*(?:$|[\[\]()/,:.…→–-]))"""
 )
-private val chordTokens = Regex("""[^\s\p{Z}]+""")
+private val chordTokens = Regex("""[^\s\p{Z}\x00]+""")
+private val chordRowTokens = Regex("""\x00+|[^\s\p{Z}\x00]+""")
+private const val commentColumn = '\u0000'
+
+private fun AnnotatedString.chordTextForMatching(): String {
+    val comments = getStringAnnotations(chordLineCommentTag, 0, length)
+    if (comments.isEmpty()) return text
+    // Reserve the comment's columns without interpreting its text as chords.
+    val characters = text.toCharArray()
+    for (comment in comments) characters.fill(commentColumn, comment.start, comment.end)
+    return characters.concatToString()
+}
 
 internal fun cycleChordTranspose(value: Int, step: Int): Int =
     (value + step + 5).mod(12) - 5
@@ -18,7 +29,7 @@ internal fun cycleChordTranspose(value: Int, step: Int): Int =
 internal fun ChordSheet.transpose(semitones: Int): ChordSheet {
     if (semitones == 0) return this
     val accidentalBalance = lines.asSequence().filter { it.kind == "chords" }
-        .flatMap { chordTokens.findAll(it.text.text) }
+        .flatMap { chordTokens.findAll(it.text.chordTextForMatching()) }
         .flatMap { chordRootPattern.findAll(it.value) }
         .fold(0) { balance, root ->
             when (root.transposedChordName(semitones)) {
@@ -38,13 +49,20 @@ internal fun ChordSheet.transpose(semitones: Int): ChordSheet {
         var end = start
         while (lines.getOrNull(end)?.kind == "chords") end++
         val chordRows = lines.subList(start, end).map { line ->
-            chordTokens.findAll(line.text.text).map { match ->
+            var previousEnd = -1
+            chordRowTokens.findAll(line.text.chordTextForMatching()).map { match ->
                 val edits = chordRootPattern.findAll(match.value).map { root ->
                     val from = match.range.first + root.range.first + root.groupValues[1].length
                     val name = root.transposedChordName(semitones)
                     ChordTextEdit(from, from + 1 + root.groupValues[3].length, spellings[name] ?: name)
                 }.toList()
-                ChordToken(match.range.first, match.range.last + 1, edits)
+                val token = ChordToken(
+                    match.range.first, match.range.last + 1,
+                    minGap = if (match.range.first == previousEnd) 0 else 1,
+                    edits = edits
+                )
+                previousEnd = token.end
+                token
             }.toList()
         }
         val lyricInsertions = alignChordColumns(chordRows)
@@ -54,7 +72,10 @@ internal fun ChordSheet.transpose(semitones: Int): ChordSheet {
         }
         while (lines.getOrNull(end)?.kind == "lyrics") {
             val line = lines[end]
-            transposedLines[end] = line.copy(text = line.text.applyEdits(lyricInsertions.filter { it.start < line.text.length }))
+            val text = line.text.chordTextForMatching()
+            transposedLines[end] = line.copy(text = line.text.applyEdits(lyricInsertions.filter {
+                it.start < text.length && text[it.start] != commentColumn
+            }))
             end++
         }
         start = end
@@ -74,7 +95,7 @@ private fun MatchResult.transposedChordName(semitones: Int): String {
 
 private data class ChordTextEdit(val start: Int, val end: Int, val text: String)
 
-private class ChordToken(val start: Int, val end: Int, val edits: List<ChordTextEdit>) {
+private class ChordToken(val start: Int, val end: Int, val minGap: Int, val edits: List<ChordTextEdit>) {
     val length = end - start + edits.sumOf { it.text.length - (it.end - it.start) }
     var column = start
 }
@@ -89,7 +110,7 @@ private fun alignChordColumns(rows: List<List<ChordToken>>): List<ChordTextEdit>
     var added = 0
     // Extra columns are shared by alternate chord rows and the corresponding lyric lines.
     for ((column, entries) in columns) {
-        val extra = entries.maxOf { (row, _) -> previousEnds[row] + 1 - column - added }.coerceAtLeast(0)
+        val extra = entries.maxOf { (row, token) -> previousEnds[row] + token.minGap - column - added }.coerceAtLeast(0)
         if (extra > 0) {
             insertions.add(ChordTextEdit(column, column, " ".repeat(extra)))
             added += extra

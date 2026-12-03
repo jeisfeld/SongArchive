@@ -62,7 +62,6 @@ import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.jeisfeld.songarchive.R
-import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import kotlin.math.ceil
@@ -70,6 +69,7 @@ import kotlin.math.roundToInt
 
 private val chordLineKinds = setOf("chords", "lyrics", "note", "pitch")
 private const val headingCommentTag = "headingComment"
+internal const val chordLineCommentTag = "chordLineComment"
 
 internal data class ChordSheet(
     val title: AnnotatedString,
@@ -96,10 +96,14 @@ internal data class ChordSheet(
                         repeat(runs.length()) { runIndex ->
                             val run = runs.getJSONObject(runIndex)
                             val runText = run.opt("text") as? String ?: return null
+                            val tone = run.optString("tone")
+                            val isComment = tone == "comment"
+                            if (isComment) pushStringAnnotation(chordLineCommentTag, "")
                             withStyle(
                                 SpanStyle(
-                                    color = chordSheetColor(run.optString("tone"), Color.Unspecified),
-                                    fontWeight = FontWeight.Bold.takeIf { run.optBoolean("bold") },
+                                    color = chordSheetColor(tone, Color.Unspecified),
+                                    fontFamily = chordCommentFont.takeIf { isComment },
+                                    fontWeight = if (isComment) FontWeight.Normal else FontWeight.Bold.takeIf { run.optBoolean("bold") },
                                     fontStyle = FontStyle.Italic.takeIf { run.optBoolean("italic") },
                                     textDecoration = TextDecoration.Underline.takeIf { run.optString("underline").isNotEmpty() },
                                     baselineShift = BaselineShift.Superscript.takeIf { run.optBoolean("superscript") }
@@ -107,6 +111,7 @@ internal data class ChordSheet(
                             ) {
                                 append(runText)
                             }
+                            if (isComment) pop()
                         }
                     }
                     ChordSheetLine(
@@ -115,20 +120,21 @@ internal data class ChordSheet(
                     )
                 }
                 if (lines.none { it.kind == "chords" && (it.text.isNotBlank() || it.aside.isNotBlank()) }) return null
-                val headingRuns = sheet.optJSONArray("headingRuns")
-                val comment = sheet.opt("comment") as? String
+                val comment = (sheet.opt("comment") as? String)?.trim().orEmpty()
                 ChordSheet(
-                    if (comment == null) readHeadingText(title, headingRuns?.optJSONArray(0)) else {
-                        buildAnnotatedString {
-                            append(title)
-                            if (comment.isNotBlank()) {
-                                appendHeadingComment(if (title.isEmpty()) comment.trim() else " ${comment.trim()}")
+                    buildAnnotatedString {
+                        append(title)
+                        if (comment.isNotEmpty()) {
+                            pushStringAnnotation(headingCommentTag, "")
+                            withStyle(SpanStyle(color = chordSheetColor("comment"), fontFamily = chordCommentFont, fontWeight = FontWeight.Normal)) {
+                                append(if (title.isEmpty()) comment else " $comment")
                             }
+                            pop()
                         }
                     },
                     chordSheetHeadingDetails(List(details.length()) {
                         val detail = details.opt(it) as? String ?: return null
-                        readHeadingText(detail, headingRuns?.optJSONArray(it + 1))
+                        AnnotatedString(detail)
                     }),
                     lines
                 )
@@ -137,30 +143,6 @@ internal data class ChordSheet(
             }
         }
     }
-}
-
-private fun readHeadingText(text: String, runs: JSONArray?): AnnotatedString {
-    if (runs == null) return AnnotatedString(text)
-    val styled = buildAnnotatedString {
-        repeat(runs.length()) { index ->
-            val run = runs.optJSONObject(index)
-            val part = run?.optString("text").orEmpty()
-            if (run?.optString("tone") == "comment") {
-                appendHeadingComment(part)
-            } else {
-                append(part)
-            }
-        }
-    }
-    return styled.takeIf { it.text == text } ?: AnnotatedString(text)
-}
-
-private fun AnnotatedString.Builder.appendHeadingComment(text: String) {
-    pushStringAnnotation(headingCommentTag, "comment")
-    withStyle(SpanStyle(color = chordSheetColor("comment"), fontWeight = FontWeight.Normal)) {
-        append(text)
-    }
-    pop()
 }
 
 internal data class ChordSheetHeadingDetails(val credits: List<AnnotatedString>, val capo: List<String>)
@@ -220,27 +202,38 @@ internal val chordRowStyle = TextStyle(
 )
 private val chordAsideStyle = TextStyle(fontSize = 12.5.sp, lineHeight = 22.sp)
 private val chordNoteStyle = TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 13.6.sp, lineHeight = 18.7.sp)
-private val chordTitleStyle = TextStyle(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold)
+private val chordCommentFont = FontFamily.SansSerif
+private val chordTitleStyle = TextStyle(fontFamily = chordCommentFont, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold)
 private val chordDetailsStyle = TextStyle(fontSize = 16.sp, lineHeight = 22.sp)
 private val chordColumnGap = 16.dp
 private val chordLyricOverlap = 3.dp
 private val chordNoteParagraphGap = 11.dp
 
-internal fun ChordSheet.forFocusMode(): ChordSheet {
-    val comments = title.getStringAnnotations(headingCommentTag, 0, title.length)
-    val focusedTitle = if (comments.isEmpty()) title else buildAnnotatedString {
+internal fun ChordSheet.forFocusMode(): ChordSheet = copy(
+    title = title.withoutComments(headingCommentTag),
+    headingDetails = ChordSheetHeadingDetails(emptyList(), emptyList()),
+    lines = lines.mapNotNull { line ->
+        val text = line.text.withoutComments(chordLineCommentTag)
+        when {
+            text.isBlank() && line.text.isNotBlank() && line.aside.isBlank() -> null
+            text === line.text && line.aside.isEmpty() -> line
+            else -> line.copy(text = text, aside = "")
+        }
+    }
+)
+
+private fun AnnotatedString.withoutComments(tag: String): AnnotatedString {
+    val comments = getStringAnnotations(tag, 0, length)
+    if (comments.isEmpty()) return this
+    return buildAnnotatedString {
+        val original = this@withoutComments
         var start = 0
         for (comment in comments) {
-            append(title, start, comment.start)
+            append(original, start, comment.start)
             start = comment.end
         }
-        append(title, start, title.length)
+        append(original, start, original.length)
     }
-    return copy(
-        title = focusedTitle,
-        headingDetails = ChordSheetHeadingDetails(emptyList(), emptyList()),
-        lines = lines.map { line -> if (line.aside.isEmpty()) line else line.copy(aside = "") }
-    )
 }
 
 @Composable
@@ -325,7 +318,7 @@ internal fun measureChordSheetWidth(sheet: ChordSheet, measurer: TextMeasurer, d
         val asideStyle = chordAsideStyle.scaled(density, scale)
         val minWidth = ceil(12 * rowStyle.fontSize.toPx()).toInt()
         val columnGap = (chordColumnGap * scale).roundToPx()
-        val widestRow = sheet.lines.maxOf { line ->
+        val widestRow = sheet.lines.maxOfOrNull { line ->
             val mainWidth = if (line.kind == "note") 0 else {
                 measurer.measure(line.text.ifEmpty { AnnotatedString(" ") }, rowStyle, softWrap = false).size.width
             }
@@ -333,7 +326,7 @@ internal fun measureChordSheetWidth(sheet: ChordSheet, measurer: TextMeasurer, d
                 columnGap + measurer.measure(line.aside, asideStyle, softWrap = false).size.width
             }
             mainWidth + asideWidth
-        }
+        } ?: 0
         // Leave room for italic glyphs that draw slightly past their advance width.
         val inkPadding = (2.dp * maxOf(1f, scale)).roundToPx().coerceAtLeast(1)
         maxOf(minWidth, widestRow + inkPadding)

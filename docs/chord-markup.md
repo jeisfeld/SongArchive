@@ -6,7 +6,7 @@ opens valid chord text by default. It uses the existing chord image when the
 text is missing, invalid, or disabled. A locally attached image takes priority
 on Android. The app detects chord text changes even when the image ZIP is current.
 
-## Heading format and database migration
+## Heading format
 
 New imports use the existing version 1 format, with the heading stored as
 `title`, an optional `comment` string, and `details`:
@@ -21,31 +21,18 @@ New imports use the existing version 1 format, with the heading stored as
 }
 ```
 
-The comment appears after the title in gray. Multiple marked sections in a
-legacy title are grouped there in their original order. Notes within credits
-or other details stay in their detail strings. Older Android apps read the same
-title, details, and chord rows and omit the separate comment. Updated viewers
-also read the old `headingRuns` format.
+The comment appears after the title in gray. Notes within credits or other
+details stay in their detail strings. Older Android apps read the title,
+details, and chord rows and omit the separate title comment.
 
-Deploy the updated website, including the root `.htaccess`, and keep Apache
-Basic Auth enabled for `/admin/`. Back up the database, then open
-`/admin/chord-import/migrate_chord_headings.php` in your browser and sign in.
-The page lists the song IDs it would update. Select **Apply migration** to
-make the changes in a transaction.
+To add a comment within a row, set its run's tone to `comment`. The comment
+uses the same gray and standard font as the heading comment. Its text is
+unaffected by transposition.
+The Word importer uses the `Texterklrung` character style for these runs.
 
-The same migration is available from the website document root with a PHP CLI
-binary, mysqli, and the site's database configuration:
-
-```sh
-php admin/chord-import/migrate_chord_headings.php
-php admin/chord-import/migrate_chord_headings.php --apply
+```json
+{"kind": "chords", "runs": [{"text": "Am  "}, {"text": "(repeat softly)", "tone": "comment"}]}
 ```
-
-The first command lists the song IDs it would update. The second applies the
-changes. Both migration entry points preserve chord rows, details, disabled
-flags, and other sheet fields. They skip invalid sheets and a second run has no
-eligible rows. Android picks up the changes on its next archive sync.
-The admin editor also converts legacy headings when saving.
 
 ## Generate an import
 
@@ -133,7 +120,8 @@ wheel to zoom. With the sheet focused, `+` and `-` change the zoom and `0`
 returns to the fitted size.
 
 Tap the text chord sheet to hide the controls, right-hand annotations, credits,
-capo information, and title comments. The sheet refits to the freed space.
+capo information, and comments in the title and rows. Comment-only rows collapse
+and the sheet refits to the freed space.
 Tap again to restore them. On the website, Enter or Space also works when the
 sheet has keyboard focus.
 

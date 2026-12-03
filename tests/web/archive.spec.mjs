@@ -593,7 +593,6 @@ test('Word source, extraction and the audio manifest are protected from public r
     expect((await request.get('/Chants.docx')).status()).toBe(403);
     expect((await request.post('/admin/extract_chord_markup.php', { form: { id: 'Y911' } })).status()).toBe(401);
     expect((await request.get('/admin/audio_manifest.php')).status()).toBe(401);
-    expect((await request.get('/admin/chord-import/migrate_chord_headings.php')).status()).toBe(401);
 });
 
 test.describe('admin', () => {
@@ -685,17 +684,6 @@ test.describe('admin', () => {
             await save.click();
             await expect(page.getByText('Song updated successfully.')).toBeVisible();
             expect(JSON.parse(await getChords())).toMatchObject({ title: 'Word Practice Song', comment: '[Rehearsal]', enabled: true });
-
-            delete draft.comment;
-            draft.title = 'Word Practice Song [Legacy]';
-            draft.headingRuns = [[{ text: 'Word Practice Song' }, { text: ' [Legacy]', tone: 'comment' }]];
-            await input.fill(JSON.stringify(draft));
-            await expect(preview.locator('h2 .chord-sheet-tone-comment')).toHaveText('[Legacy]');
-            await save.click();
-            await expect(page.getByText('Song updated successfully.')).toBeVisible();
-            const converted = JSON.parse(await getChords());
-            expect(converted).toMatchObject({ version: 1, title: 'Word Practice Song', comment: '[Legacy]', details: [] });
-            expect(converted).not.toHaveProperty('headingRuns');
 
             await input.fill('{"version":1}');
             await expect(preview).toContainText('Preview unavailable.');
@@ -881,7 +869,11 @@ test.describe('admin', () => {
             sheet.title = title;
             sheet.comment = '[A long explanation of the song and its original title, which would otherwise wrap]';
             sheet.details = ['(Ada Example) [Translation]', 'Capo 2'];
-            delete sheet.headingRuns;
+            sheet.lines[0].runs.push({ text: ' [F F F F]', tone: 'comment' });
+            sheet.lines.push(
+                { kind: 'note', runs: [{ text: '  ' }, { text: 'Comment-only row', tone: 'comment' }] },
+                { kind: 'lyrics', runs: [{ text: '  ' }] },
+            );
             songs[0].chordmarkup = JSON.stringify(sheet);
             await route.fulfill({ response, json: songs });
         });
@@ -890,8 +882,18 @@ test.describe('admin', () => {
 
         const heading = page.locator('.chord-sheet header');
         const titleComment = heading.locator('h2 .chord-sheet-tone-comment');
+        const rowComment = page.locator('.chord-sheet-chords .chord-sheet-tone-comment');
+        const commentOnlyRow = page.locator('.chord-sheet-row').filter({ hasText: 'Comment-only row' });
+        const blankRow = page.locator('.chord-sheet-lyrics').last();
+        const alternate = page.locator('.chord-sheet-main .chord-sheet-tone-alternate');
         await expect(titleComment).toHaveCSS('color', 'rgb(117, 117, 117)');
         await expect(titleComment).toHaveCSS('font-weight', '400');
+        const commentFont = await titleComment.evaluate(element => getComputedStyle(element).fontFamily);
+        await expect(rowComment).toHaveCSS('font-family', commentFont);
+        await expect(rowComment).toHaveCSS('color', 'rgb(117, 117, 117)');
+        await expect(commentOnlyRow).toBeVisible();
+        await expect(alternate).toHaveCSS('font-family', 'ui-monospace, monospace');
+        await expect(alternate).toHaveCSS('color', 'rgb(98, 172, 230)');
         await expect(heading.locator('h2')).toHaveCSS('font-weight', '700');
         await expect(heading.locator('.chord-sheet-credits')).toHaveText('(Ada Example) [Translation]');
         await expect(heading.locator('.chord-sheet-capo')).toHaveText('Capo 2');
@@ -913,14 +915,23 @@ test.describe('admin', () => {
         await viewport.press('Enter');
         await expect(title).toHaveText('Morning River', { useInnerText: true });
         await expect(titleComment).toBeHidden();
+        await expect(rowComment).toBeHidden();
+        await expect(commentOnlyRow).toHaveCSS('display', 'none');
+        await expect(blankRow).toBeVisible();
+        await expect(alternate).toBeVisible();
         await expect(credits).toBeHidden();
         await expect(capo).toBeHidden();
         await expect(heading).toHaveCSS('font-size', await viewport.locator('article').evaluate(el => getComputedStyle(el).fontSize));
 
         await viewport.press('Enter');
         await expect(titleComment).toBeVisible();
+        await expect(rowComment).toBeVisible();
+        await expect(commentOnlyRow).toBeVisible();
         await expect(credits).toBeVisible();
         await expect(capo).toBeVisible();
+        await page.getByRole('button', { name: 'Transpose up', exact: true }).click();
+        await expect(rowComment).toHaveText('[F F F F]');
+        await expect(alternate).toHaveText('G#');
     });
 
     test('additional text fits one line and adds space only at paragraph boundaries', async ({ page }) => {
@@ -1280,31 +1291,5 @@ test.describe('admin', () => {
             });
             expect((await deleted.text())).toContain('Song deleted successfully.');
         }
-    });
-
-    test('the admin migration previews, protects and applies changes through the browser', async ({ page }) => {
-        const path = '/admin/chord-import/migrate_chord_headings.php';
-        const getMarkup = async () => {
-            const response = await page.request.get('/admin/download_data.php');
-            const { songs } = await response.json();
-            return JSON.parse(songs.find(song => song.id === 'Y001').chordmarkup);
-        };
-        const oldMarkup = await getMarkup();
-        await page.goto(path);
-        await expect(page.getByText('1 chord headings would be migrated.')).toBeVisible();
-        await expect(page.getByText('Song IDs: Y001')).toBeVisible();
-        expect(await getMarkup()).toEqual(oldMarkup);
-        const token = await page.locator('input[name="migration_token"]').inputValue();
-        expect((await page.request.post(path, { form: { migration_token: 'invalid' } })).status()).toBe(403);
-        expect(await getMarkup()).toEqual(oldMarkup);
-
-        await page.getByRole('button', { name: 'Apply migration' }).click();
-        await expect(page.getByText('1 chord headings migrated.')).toBeVisible();
-        const { headingRuns, ...expected } = oldMarkup;
-        const migrated = await getMarkup();
-        expect(migrated).toEqual({ ...expected, title: 'Local Rehearsal', comment: '[Practice]' });
-        expect((await page.request.post(path, { form: { migration_token: token } })).status()).toBe(403);
-        await page.getByRole('link', { name: 'Run a new dry run' }).click();
-        await expect(page.getByText('0 chord headings would be migrated.')).toBeVisible();
     });
 });

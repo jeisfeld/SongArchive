@@ -643,7 +643,7 @@ if ($_SERVER ['REQUEST_METHOD'] === 'POST') {
 						$errorMessage = 'Enter valid version 1 chord markup with at least one chord row.';
 					}
 					else {
-						$chordMarkup = json_encode ( compactChordHeading ( $sheet ), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES );
+						$chordMarkup = json_encode ( $sheet, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES );
 					}
 				}
 			}

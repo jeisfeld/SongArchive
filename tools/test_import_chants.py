@@ -17,7 +17,9 @@ DOCUMENT = """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocess
     <w:r><w:rPr><w:rStyle w:val="Texterklrung"/></w:rPr><w:t xml:space="preserve"> [Translation]</w:t></w:r>
     <w:r><w:tab/><w:t>Capo 2</w:t></w:r>
   </w:p>
-  <w:p><w:pPr><w:pStyle w:val="Akkorde"/></w:pPr><w:r><w:t>Am</w:t></w:r></w:p>
+  <w:p><w:pPr><w:pStyle w:val="Akkorde"/></w:pPr><w:r><w:t>Am</w:t></w:r>
+    <w:r><w:rPr><w:rStyle w:val="Texterklrung"/></w:rPr><w:t xml:space="preserve"> [Original: F]</w:t></w:r>
+  </w:p>
   <w:p><w:pPr><w:pStyle w:val="Additionaltext"/></w:pPr>
     <w:r><w:t>First line</w:t><w:br/><w:t>Second line</w:t><w:cr/><w:t>Third line</w:t></w:r>
   </w:p>
@@ -50,6 +52,7 @@ class ImportChantsTest(unittest.TestCase):
         self.assertEqual(sheet["comment"], "[A quiet song]")
         self.assertEqual(sheet["details"], ["(Ada Example) [Translation]", "Capo 2"])
         self.assertNotIn("headingRuns", sheet)
+        self.assertEqual(sheet["lines"][0]["runs"], [{"text": "Am"}, {"text": " [Original: F]", "tone": "comment"}])
 
     def test_additional_text_distinguishes_line_breaks_from_paragraphs(self):
         lines = json.loads(self.run_importer().stdout)["X001"]["lines"]

@@ -35,8 +35,14 @@ function renderChordSheet(sheet, { preview = false, importNotice = "" } = {}) {
 		}
 		const main = document.createElement("span");
 		main.className = "chord-sheet-main";
+		let hasComment = false;
+		let hasOtherText = false;
 		for (const run of line.runs) {
 			if (typeof run?.text !== "string") throw new Error("Invalid chord text");
+			if (run.text.trim()) {
+				if (run.tone === "comment") hasComment = true;
+				else hasOtherText = true;
+			}
 			const span = document.createElement(run.superscript ? "sup" : "span");
 			span.textContent = run.text;
 			if (runTones.includes(run.tone)) span.classList.add(`chord-sheet-tone-${run.tone}`);
@@ -44,10 +50,11 @@ function renderChordSheet(sheet, { preview = false, importNotice = "" } = {}) {
 				span.style.textDecorationLine = "underline";
 				if (run.underline === "dotted") span.style.textDecorationStyle = "dotted";
 			}
-			if (run.bold) span.style.fontWeight = "bold";
+			if (run.bold && run.tone !== "comment") span.style.fontWeight = "bold";
 			if (run.italic) span.style.fontStyle = "italic";
 			main.append(span);
 		}
+		if (hasComment && !hasOtherText && !line.aside?.trim()) row.classList.add("chord-sheet-comment-only");
 		row.append(main);
 		if (line.aside) {
 			const aside = document.createElement("span");
@@ -63,59 +70,32 @@ function renderChordSheet(sheet, { preview = false, importNotice = "" } = {}) {
 }
 
 function renderChordHeading(sheet) {
-	function runsFor(index, text) {
-		const runs = sheet.headingRuns?.[index];
-		return Array.isArray(runs) && runs.every(run => typeof run?.text === "string")
-			&& runs.map(run => run.text).join("") === text ? runs : [{ text }];
-	}
-	function appendRuns(element, runs) {
-		for (const run of runs) {
-			if (run.tone === "comment") {
-				const comment = document.createElement("span");
-				comment.className = "chord-sheet-tone-comment";
-				comment.textContent = run.text;
-				element.append(comment);
-			} else {
-				element.append(run.text);
-			}
-		}
-	}
-
 	const header = document.createElement("header");
 	const title = document.createElement("h2");
-	if (typeof sheet.comment === "string") {
-		title.textContent = sheet.title;
-		const comment = sheet.comment.trim();
-		if (comment) appendRuns(title, [{ text: (sheet.title ? " " : "") + comment, tone: "comment" }]);
-	} else {
-		appendRuns(title, runsFor(0, sheet.title));
+	title.textContent = sheet.title;
+	const comment = typeof sheet.comment === "string" ? sheet.comment.trim() : "";
+	if (comment) {
+		const label = document.createElement("span");
+		label.className = "chord-sheet-tone-comment";
+		label.textContent = (sheet.title ? " " : "") + comment;
+		title.append(label);
 	}
+
 	const credits = [];
 	const capo = [];
-	sheet.details.forEach((detail, index) => {
-		const runs = runsFor(index + 1, detail);
+	for (const detail of sheet.details) {
 		const match = /^((?:drop-d,\s*|\(?[\d¾:/]+\)?\s*)?capo\s*\d+)\b\s*(.*)$/i.exec(detail);
-		if (!match) {
-			credits.push(runs);
-		} else {
+		if (match) {
 			capo.push(match[1]);
-			if (match[2]) {
-				let offset = detail.length - match[2].length;
-				credits.push(runs.flatMap(run => {
-					const text = run.text.slice(offset);
-					offset = Math.max(0, offset - run.text.length);
-					return text ? [{ ...run, text }] : [];
-				}));
-			}
+			if (match[2]) credits.push(match[2]);
+		} else {
+			credits.push(detail);
 		}
-	});
+	}
 
 	const creditText = document.createElement("span");
 	creditText.className = "chord-sheet-credits";
-	credits.forEach((runs, index) => {
-		if (index > 0) creditText.append(" · ");
-		appendRuns(creditText, runs);
-	});
+	creditText.textContent = credits.join(" · ");
 	header.append(title, creditText);
 	if (capo.length > 0) {
 		const capoText = document.createElement("span");
