@@ -119,16 +119,20 @@ class FavoriteListViewModel(application: Application) : AndroidViewModel(applica
 
     fun updatePositions(listId: Int, orderedSongIds: List<String>) {
         viewModelScope.launch {
-            orderedSongIds.forEachIndexed { index, songId ->
-                dao.updatePosition(listId, songId, index)
+            database.withTransaction {
+                orderedSongIds.forEachIndexed { index, songId ->
+                    dao.updatePosition(listId, songId, index)
+                }
             }
         }
     }
 
     fun updateListPositions(orderedListIds: List<Int>) {
         viewModelScope.launch {
-            orderedListIds.forEachIndexed { index, listId ->
-                dao.updateListPosition(listId, index)
+            database.withTransaction {
+                orderedListIds.forEachIndexed { index, listId ->
+                    dao.updateListPosition(listId, index)
+                }
             }
         }
     }

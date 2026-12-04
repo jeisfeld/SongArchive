@@ -5,7 +5,6 @@ import android.content.pm.PackageManager
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,8 +15,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -44,8 +41,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.dimensionResource
@@ -53,10 +48,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.zIndex
 import de.jeisfeld.songarchive.R
 import de.jeisfeld.songarchive.audio.AudioPlayerService
 import de.jeisfeld.songarchive.audio.audioQueueIds
@@ -79,7 +72,6 @@ import de.jeisfeld.songarchive.ui.SongChordsButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -117,7 +109,6 @@ fun FavoriteListSongsScreen(
     var deleteTarget by remember { mutableStateOf<FavoriteListSongWithSong?>(null) }
     var renameTarget by remember { mutableStateOf<FavoriteListSongWithSong?>(null) }
     var renameDraft by remember { mutableStateOf("") }
-    var draggedId by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
     val favoriteIds = entries.map { it.entry.songId }.toSet()
@@ -209,152 +200,112 @@ fun FavoriteListSongsScreen(
                         modifier = Modifier.padding(horizontal = dimensionResource(id = R.dimen.spacing_medium))
                     )
                 }
-                LazyColumn(modifier = Modifier.fillMaxWidth()) {
-                    itemsIndexed(filteredEntries, key = { _, item -> item.entry.songId }) { index, entry ->
-                        val iconSize = dimensionResource(id = R.dimen.icon_size_small)
-                        var offsetY by remember { mutableStateOf(0f) }
-                        var rowHeight by remember { mutableStateOf(1) }
-                        val isDragging = draggedId == entry.entry.songId
-
-                        fun finalizeDrag(updateDb: Boolean) {
-                            offsetY = 0f
-                            draggedId = null
-                            if (updateDb) {
-                                entries.forEachIndexed { idx, item ->
-                                    entries[idx] = item.copy(entry = item.entry.copy(position = idx))
-                                }
-                                favViewModel.updatePositions(listId, entries.map { it.entry.songId })
-                            }
+                ReorderableFavoriteList(
+                    rows = filteredEntries,
+                    rowKey = { it.entry.songId },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = query.isBlank(),
+                    onMove = { from, to ->
+                        entries.add(to, entries.removeAt(from))
+                        entries.forEachIndexed { index, item ->
+                            entries[index] = item.copy(entry = item.entry.copy(position = index))
                         }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .offset { IntOffset(0, offsetY.roundToInt()) }
-                                .zIndex(if (isDragging) 1f else 0f)
-                                .pointerInput(query, entries.size) {
-                                    if (query.isBlank()) {
-                                        detectDragGesturesAfterLongPress(
-                                            onDragStart = {
-                                                draggedId = entry.entry.songId
-                                                offsetY = 0f
-                                            },
-                                            onDrag = { change, dragAmount ->
-                                                if (draggedId != entry.entry.songId) return@detectDragGesturesAfterLongPress
-                                                change.consume()
-                                                offsetY += dragAmount.y
-                                                val itemHeight = rowHeight.takeIf { it != 0 } ?: 1
-                                                val currentIndex = entries.indexOfFirst { it.entry.songId == entry.entry.songId }
-                                                if (currentIndex == -1) return@detectDragGesturesAfterLongPress
-                                                val targetIndex = (currentIndex + (offsetY / itemHeight).roundToInt()).coerceIn(0, entries.lastIndex)
-                                                if (targetIndex != currentIndex) {
-                                                    entries.move(currentIndex, targetIndex)
-                                                    offsetY -= (targetIndex - currentIndex) * itemHeight
-                                                }
-                                            },
-                                            onDragEnd = {
-                                                if (draggedId == entry.entry.songId) {
-                                                    finalizeDrag(updateDb = true)
-                                                }
-                                            },
-                                            onDragCancel = {
-                                                if (draggedId == entry.entry.songId) {
-                                                    finalizeDrag(updateDb = false)
-                                                }
-                                            }
-                                        )
-                                    }
-                                }
-                                .padding(
-                                    horizontal = dimensionResource(id = R.dimen.spacing_medium),
-                                    vertical = dimensionResource(id = R.dimen.spacing_small)
-                                )
-                                .onGloballyPositioned { rowHeight = it.size.height },
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(dimensionResource(id = R.dimen.spacing_small))
-                        ) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.ic_drag_handle),
-                                contentDescription = stringResource(id = R.string.drag_to_reorder),
-                                tint = AppColors.TextColor
-                            )
-                            if (isWide) {
-                                Text(
-                                    text = (entries.indexOfFirst { it.entry.songId == entry.entry.songId } + 1).toString(),
-                                    color = AppColors.TextColor,
-                                    modifier = Modifier
-                                        .width(dimensionResource(id = R.dimen.width_favorite_number))
-                                        .padding(end = dimensionResource(id = R.dimen.spacing_medium)),
-                                    fontSize = dimensionResource(id = R.dimen.font_favorite_number).value.sp,
-                                    textAlign = TextAlign.End
-                                )
-                            }
+                        favViewModel.updatePositions(listId, entries.map { it.entry.songId })
+                    }
+                ) { index, entry ->
+                    val iconSize = dimensionResource(id = R.dimen.icon_size_small)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                horizontal = dimensionResource(id = R.dimen.spacing_medium),
+                                vertical = dimensionResource(id = R.dimen.spacing_small)
+                            ),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(dimensionResource(id = R.dimen.spacing_small))
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_drag_handle),
+                            contentDescription = stringResource(id = R.string.drag_to_reorder),
+                            tint = AppColors.TextColor
+                        )
+                        if (isWide) {
                             Text(
-                                text = entry.entry.customTitle ?: entry.song.title,
+                                text = (entries.indexOfFirst { it.entry.songId == entry.entry.songId } + 1).toString(),
+                                color = AppColors.TextColor,
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .clickable {
-                                        renameTarget = entry
-                                        renameDraft = entry.entry.customTitle ?: entry.song.title
-                                    },
-                                color = AppColors.TextColor
+                                    .width(dimensionResource(id = R.dimen.width_favorite_number))
+                                    .padding(end = dimensionResource(id = R.dimen.spacing_medium)),
+                                fontSize = dimensionResource(id = R.dimen.font_favorite_number).value.sp,
+                                textAlign = TextAlign.End
                             )
-                            Row(
-                                modifier = Modifier.width(dimensionResource(id = R.dimen.width_actions)),
-                                horizontalArrangement = Arrangement.spacedBy(
-                                    dimensionResource(id = R.dimen.spacing_action_icons),
-                                    Alignment.End
-                                ),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
+                        }
+                        Text(
+                            text = entry.entry.customTitle ?: entry.song.title,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable {
+                                    renameTarget = entry
+                                    renameDraft = entry.entry.customTitle ?: entry.song.title
+                                },
+                            color = AppColors.TextColor
+                        )
+                        Row(
+                            modifier = Modifier.width(dimensionResource(id = R.dimen.width_actions)),
+                            horizontalArrangement = Arrangement.spacedBy(
+                                dimensionResource(id = R.dimen.spacing_action_icons),
+                                Alignment.End
+                            ),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Image(
+                                painter = painterResource(id = R.drawable.text2),
+                                contentDescription = stringResource(id = R.string.view_lyrics),
+                                modifier = Modifier
+                                    .size(iconSize)
+                                    .clickable {
+                                        val intent = Intent(context, LyricsViewerActivity::class.java)
+                                        intent.putExtra("SONG", entry.song)
+                                        intent.putExtra(EXTRA_FAVORITE_LIST_ID, listId)
+                                        intent.putAudioQueue(orderedAudioQueue())
+                                        context.startActivity(intent)
+                                    }
+                            )
+                            SongChordsButton(entry.song, viewModel, iconSize, chordRefreshKey, listId, orderedAudioQueue)
+                            if (entry.song.canPlayAudio(isConnected, downloadedAudio) || currentlyPlayingSong?.id == entry.song.id) {
                                 Image(
-                                    painter = painterResource(id = R.drawable.text2),
-                                    contentDescription = stringResource(id = R.string.view_lyrics),
+                                    painter = painterResource(
+                                        id = if (currentlyPlayingSong?.id == entry.song.id) R.drawable.ic_stop else R.drawable.ic_play
+                                    ),
+                                    contentDescription = if (currentlyPlayingSong?.id == entry.song.id) "Stop" else "Play MP3",
                                     modifier = Modifier
                                         .size(iconSize)
                                         .clickable {
-                                            val intent = Intent(context, LyricsViewerActivity::class.java)
-                                            intent.putExtra("SONG", entry.song)
-                                            intent.putExtra(EXTRA_FAVORITE_LIST_ID, listId)
-                                            intent.putAudioQueue(orderedAudioQueue())
-                                            context.startActivity(intent)
+                                            if (currentlyPlayingSong?.id == entry.song.id) {
+                                                val intent = Intent(context, AudioPlayerService::class.java).apply {
+                                                    action = "STOP"
+                                                }
+                                                context.startService(intent)
+                                            } else {
+                                                context.startAudioPlayback(entry.song, orderedAudioQueue())
+                                            }
                                         }
                                 )
-                                SongChordsButton(entry.song, viewModel, iconSize, chordRefreshKey, listId, orderedAudioQueue)
-                                if (entry.song.canPlayAudio(isConnected, downloadedAudio) || currentlyPlayingSong?.id == entry.song.id) {
-                                    Image(
-                                        painter = painterResource(
-                                            id = if (currentlyPlayingSong?.id == entry.song.id) R.drawable.ic_stop else R.drawable.ic_play
-                                        ),
-                                        contentDescription = if (currentlyPlayingSong?.id == entry.song.id) "Stop" else "Play MP3",
-                                        modifier = Modifier
-                                            .size(iconSize)
-                                            .clickable {
-                                                if (currentlyPlayingSong?.id == entry.song.id) {
-                                                    val intent = Intent(context, AudioPlayerService::class.java).apply {
-                                                        action = "STOP"
-                                                    }
-                                                    context.startService(intent)
-                                                } else {
-                                                    context.startAudioPlayback(entry.song, orderedAudioQueue())
-                                                }
-                                            }
-                                    )
-                                }
-                                Image(
-                                    painter = painterResource(id = R.drawable.ic_delete),
-                                    contentDescription = stringResource(id = R.string.remove_from_list),
-                                    modifier = Modifier
-                                        .size(iconSize)
-                                        .clickable { deleteTarget = entry }
-                                )
                             }
-                        }
-                        if (index < filteredEntries.lastIndex) {
-                            HorizontalDivider(
-                                color = AppColors.TextColorLight,
-                                modifier = Modifier.padding(horizontal = dimensionResource(id = R.dimen.spacing_medium))
+                            Image(
+                                painter = painterResource(id = R.drawable.ic_delete),
+                                contentDescription = stringResource(id = R.string.remove_from_list),
+                                modifier = Modifier
+                                    .size(iconSize)
+                                    .clickable { deleteTarget = entry }
                             )
                         }
+                    }
+                    if (index < filteredEntries.lastIndex) {
+                        HorizontalDivider(
+                            color = AppColors.TextColorLight,
+                            modifier = Modifier.padding(horizontal = dimensionResource(id = R.dimen.spacing_medium))
+                        )
                     }
                 }
 
@@ -469,10 +420,4 @@ fun FavoriteListSongsScreen(
             }
         }
     }
-}
-
-private fun <T> MutableList<T>.move(fromIndex: Int, toIndex: Int) {
-    if (fromIndex == toIndex || fromIndex !in indices || toIndex !in indices) return
-    val element = removeAt(fromIndex)
-    add(toIndex, element)
 }
