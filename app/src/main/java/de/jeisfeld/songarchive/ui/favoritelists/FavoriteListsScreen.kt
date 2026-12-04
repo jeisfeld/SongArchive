@@ -49,6 +49,7 @@ import de.jeisfeld.songarchive.R
 import de.jeisfeld.songarchive.db.FavoriteList
 import de.jeisfeld.songarchive.db.FavoriteListViewModel
 import de.jeisfeld.songarchive.network.PeerConnectionAction
+import de.jeisfeld.songarchive.network.NearbyMessageCodec
 import de.jeisfeld.songarchive.network.PeerConnectionMode
 import de.jeisfeld.songarchive.network.PeerConnectionService
 import de.jeisfeld.songarchive.network.PeerConnectionViewModel
@@ -190,15 +191,7 @@ fun FavoriteListsScreen(viewModel: FavoriteListViewModel, onClose: () -> Unit) {
                                     scope.launch {
                                         val entries = withContext(Dispatchers.IO) { viewModel.getSongEntries(list.id) }
                                         val ids = entries.joinToString(",") { it.entry.songId }
-                                        val payload = org.json.JSONArray().apply {
-                                            entries.sortedBy { it.entry.position }.forEach { entry ->
-                                                put(org.json.JSONObject().apply {
-                                                    put("songId", entry.entry.songId)
-                                                    put("position", entry.entry.position)
-                                                    put("customTitle", entry.entry.customTitle)
-                                                })
-                                            }
-                                        }.toString()
+                                        val payload = NearbyMessageCodec.encodeFavoriteEntries(entries.map { it.entry })
                                         val intent = Intent(context, PeerConnectionService::class.java).apply {
                                             setAction(PeerConnectionAction.SHARE_FAVORITE_LIST.toString())
                                             putExtra("ACTION", PeerConnectionAction.SHARE_FAVORITE_LIST)

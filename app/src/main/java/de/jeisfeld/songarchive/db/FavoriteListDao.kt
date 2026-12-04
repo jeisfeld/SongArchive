@@ -65,6 +65,10 @@ interface FavoriteListDao {
     @Query("SELECT * FROM favorite_list_song WHERE listId = :listId ORDER BY position, songId")
     suspend fun getSongEntries(listId: Int): List<FavoriteListSongWithSong>
 
+    @Transaction
+    @Query("SELECT * FROM favorite_list_song WHERE listId = :listId AND songId = :songId")
+    suspend fun getSongEntry(listId: Int, songId: String): FavoriteListSong?
+
     @Query("SELECT COALESCE(MAX(position), -1) FROM favorite_list_song WHERE listId = :listId")
     suspend fun getMaxPosition(listId: Int): Int
 
@@ -73,4 +77,10 @@ interface FavoriteListDao {
 
     @Query("UPDATE favorite_list_song SET customTitle = :customTitle WHERE listId = :listId AND songId = :songId")
     suspend fun updateCustomTitle(listId: Int, songId: String, customTitle: String?)
+
+    @Query("UPDATE favorite_list_song SET chordTransposition = :semitones WHERE listId = :listId AND songId = :songId")
+    suspend fun updateChordTransposition(listId: Int, songId: String, semitones: Int)
+
+    @Query("UPDATE favorite_list_song SET chordCapo = :capo WHERE listId = :listId AND songId = :songId")
+    suspend fun updateChordCapo(listId: Int, songId: String, capo: Int?)
 }

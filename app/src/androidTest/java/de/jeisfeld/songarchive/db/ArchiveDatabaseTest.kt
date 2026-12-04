@@ -63,7 +63,7 @@ class ArchiveDatabaseTest {
         val local = song("Y001", "Local song")
         songs.insertSongs(listOf(song("0011"), local))
         val listId = favorites.insert(FavoriteList(name = "Practice")).toInt()
-        val localEntry = FavoriteListSong(listId, local.id, position = 1, customTitle = "Warm-up")
+        val localEntry = FavoriteListSong(listId, local.id, position = 1, customTitle = "Warm-up", chordTransposition = -2, chordCapo = 0)
         favorites.insertSongs(listOf(FavoriteListSong(listId, "0011"), localEntry))
 
         songs.clearSongs()
@@ -89,12 +89,18 @@ class ArchiveDatabaseTest {
 
         favorites.updatePosition(firstList, "0011", 2)
         favorites.updateCustomTitle(firstList, "0011", "Rehearsal closer")
+        favorites.updateChordTransposition(firstList, "0011", 3)
+        favorites.updateChordCapo(firstList, "0011", 0)
 
         val entries = favorites.getSongEntries(firstList)
         assertEquals(listOf("0012", "0011"), entries.map { it.song.id })
         assertEquals("Rehearsal closer", entries.last().entry.customTitle)
         assertEquals("Original title", entries.last().song.title)
-        assertEquals("Concert opener", favorites.getSongEntries(otherList).single().entry.customTitle)
+        assertEquals(FavoriteListSong(firstList, "0011", 2, "Rehearsal closer", 3, 0), entries.last().entry)
+        assertEquals(FavoriteListSong(otherList, "0011", customTitle = "Concert opener"), favorites.getSongEntry(otherList, "0011"))
+
+        favorites.updateChordCapo(firstList, "0011", null)
+        assertEquals(entries.last().entry.copy(chordCapo = null), favorites.getSongEntry(firstList, "0011"))
     }
 
     private fun song(id: String, title: String = "Fixture song", lyrics: String = "", keywords: String = "") =

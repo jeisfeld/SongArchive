@@ -20,6 +20,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.ui.res.stringResource
 import de.jeisfeld.songarchive.R
 import de.jeisfeld.songarchive.db.FavoriteListEntryInput
+import de.jeisfeld.songarchive.network.NearbyMessageCodec
 
 class FavoriteListImportActivity: AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -43,7 +44,10 @@ private fun ImportDialog(name: String, songs: List<String>, entriesJson: String?
     var missing by remember { mutableStateOf<List<String>?>(null) }
     var existingListId by remember { mutableStateOf<Int?>(null) }
     var existingListChecked by remember { mutableStateOf(false) }
-    val payloadEntries = remember(entriesJson) { parseEntries(entriesJson) }
+    val payloadEntries = remember(entriesJson, songs) {
+        NearbyMessageCodec.decodeFavoriteEntries(entriesJson)
+            ?: songs.mapIndexed { index, songId -> FavoriteListEntryInput(songId, index) }
+    }
 
     LaunchedEffect(name) {
         existingListId = viewModel.getListByName(name)?.id
@@ -77,18 +81,10 @@ private fun ImportDialog(name: String, songs: List<String>, entriesJson: String?
                         } else {
                             viewModel.getListByName(name)?.id
                         }
-                        val missingIds = if (payloadEntries != null) {
-                            if (targetListId != null) {
-                                viewModel.overwriteListWithEntries(targetListId, sorted, payloadEntries)
-                            } else {
-                                viewModel.addListWithEntries(name, payloadEntries, sorted)
-                            }
+                        val missingIds = if (targetListId != null) {
+                            viewModel.overwriteListWithEntries(targetListId, sorted, payloadEntries)
                         } else {
-                            if (targetListId != null) {
-                                viewModel.overwriteListWithSongs(targetListId, sorted, songs)
-                            } else {
-                                viewModel.addListWithSongs(name, songs, sorted)
-                            }
+                            viewModel.addListWithEntries(name, payloadEntries, sorted)
                         }
                         if (missingIds.isNotEmpty()) {
                             missing = missingIds
@@ -100,21 +96,5 @@ private fun ImportDialog(name: String, songs: List<String>, entriesJson: String?
             },
             dismissButton = { TextButton(onClick = onClose) { Text(stringResource(id = R.string.cancel)) } }
         )
-    }
-}
-
-private fun parseEntries(json: String?): List<FavoriteListEntryInput>? {
-    if (json.isNullOrBlank()) return null
-    return try {
-        val array = org.json.JSONArray(json)
-        (0 until array.length()).mapNotNull { index ->
-            val obj = array.optJSONObject(index) ?: return@mapNotNull null
-            val songId = obj.optString("songId").takeIf { it.isNotBlank() } ?: return@mapNotNull null
-            val position = obj.optInt("position", index)
-            val title = obj.optString("customTitle").takeIf { it.isNotBlank() }
-            FavoriteListEntryInput(songId, position, title)
-        }.sortedBy { it.position }
-    } catch (_: Exception) {
-        null
     }
 }

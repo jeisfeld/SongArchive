@@ -131,6 +131,11 @@
     <string name="transpose_fifth_up">Transpose up a fifth (7 semitones)</string>
     <string name="chord_transposition">Transposition in semitones: %1$s</string>
     <string name="reset_chord_transposition">Reset transposition</string>
+    <string name="chord_capo">Capo %1$d</string>
+    <string name="edit_chord_capo">Edit capo</string>
+    <string name="raise_chord_capo">Raise capo</string>
+    <string name="reset_chord_capo">Restore original capo</string>
+    <string name="lower_chord_capo">Lower capo</string>
     <string name="close">Close</string>
     <string name="offline_audio">Offline audio</string>
     <string name="offline_audio_enable">Keep songs available offline</string>

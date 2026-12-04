@@ -71,8 +71,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.times
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
+import de.jeisfeld.songarchive.CHORD_CAPO_RANGE
+import de.jeisfeld.songarchive.CHORD_TRANSPOSITION_RANGE
 import de.jeisfeld.songarchive.R
 import de.jeisfeld.songarchive.db.AppDatabase
+import de.jeisfeld.songarchive.db.FavoriteListDao
+import de.jeisfeld.songarchive.db.FavoriteListSong
 import de.jeisfeld.songarchive.db.Meaning
 import de.jeisfeld.songarchive.audio.EXTRA_AUDIO_QUEUE
 import de.jeisfeld.songarchive.db.Song
@@ -80,9 +84,11 @@ import de.jeisfeld.songarchive.network.DisplayStyle
 import de.jeisfeld.songarchive.network.EXTRA_CHORD_MARKUP
 import de.jeisfeld.songarchive.network.EXTRA_CHORD_TRANSPOSITION
 import de.jeisfeld.songarchive.network.PeerConnectionViewModel
+import de.jeisfeld.songarchive.network.chordCapoExtra
 import de.jeisfeld.songarchive.ui.theme.AppTheme
 import de.jeisfeld.songarchive.util.LocalTabUtils
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -130,6 +136,7 @@ class ChordsViewerActivity : AppCompatActivity() {
         @Suppress("DEPRECATION")
         val suppliedMeanings: List<Meaning>? = intent.getParcelableArrayListExtra("MEANINGS")
         val songId: String? = intent.getStringExtra("SONG_ID")
+        val favoriteListId = intent.getIntExtra(EXTRA_FAVORITE_LIST_ID, 0)
         if (song == null && songId != null) {
             val songDao = AppDatabase.getDatabase(application).songDao()
             lifecycleScope.launch {
@@ -138,12 +145,19 @@ class ChordsViewerActivity : AppCompatActivity() {
                 }
                 updateUI(fetchedSong, displayStyle, meanings)
             }
+        } else if (song != null && favoriteListId > 0) {
+            lifecycleScope.launch {
+                val entry = AppDatabase.getDatabase(application).favoriteListDao().getSongEntry(favoriteListId, song.id)
+                updateUI(song, displayStyle, suppliedMeanings.orEmpty(), entry)
+            }
         } else {
             updateUI(song, displayStyle, suppliedMeanings.orEmpty())
         }
     }
 
-    private fun updateUI(song: Song?, displayStyle: DisplayStyle, meanings: List<Meaning>) {
+    private fun updateUI(
+        song: Song?, displayStyle: DisplayStyle, meanings: List<Meaning>, favoriteEntry: FavoriteListSong? = null
+    ) {
         val imageSource = findChordsImage(this, song?.tabfilename)
         val sheet = resolveChordSheet(intent.getStringExtra(EXTRA_CHORD_MARKUP), song?.chordmarkup, imageSource)
         if (sheet == null && imageSource == null) {
@@ -170,12 +184,31 @@ class ChordsViewerActivity : AppCompatActivity() {
             AppTheme {
                 ChordsViewerScreen(
                     song, sheet, imageSource, displayStyle, meanings,
-                    initialTransposition = intent.getIntExtra(EXTRA_CHORD_TRANSPOSITION, 0),
+                    initialTransposition = favoriteEntry?.chordTransposition ?: intent.getIntExtra(EXTRA_CHORD_TRANSPOSITION, 0),
+                    initialCapo = favoriteEntry?.chordCapo ?: intent.chordCapoExtra(),
                     audioQueue = intent.getStringArrayListExtra(EXTRA_AUDIO_QUEUE).orEmpty(),
                     onLandscapeSheet = { wide -> setSheetOrientation(if (wide) true else null) },
+                    onTranspositionChange = { semitones ->
+                        if (favoriteEntry != null) saveFavoriteSetting {
+                            updateChordTransposition(favoriteEntry.listId, favoriteEntry.songId, semitones)
+                        }
+                    },
+                    onCapoChange = { capo ->
+                        if (favoriteEntry != null) saveFavoriteSetting {
+                            updateChordCapo(favoriteEntry.listId, favoriteEntry.songId, capo)
+                        }
+                    },
                     onClose = ::finish
                 )
             }
+        }
+    }
+
+    private fun saveFavoriteSetting(update: suspend FavoriteListDao.() -> Unit) {
+        val dao = AppDatabase.getDatabase(application).favoriteListDao()
+        lifecycleScope.launch {
+            // Commit the tap even if the viewer closes immediately.
+            withContext(NonCancellable) { dao.update() }
         }
     }
 
@@ -215,15 +248,23 @@ private fun ChordsViewerScreen(
     displayStyle: DisplayStyle,
     meanings: List<Meaning>,
     initialTransposition: Int,
+    initialCapo: Int?,
     audioQueue: List<String>,
     onLandscapeSheet: (Boolean) -> Unit,
+    onTranspositionChange: (Int) -> Unit,
+    onCapoChange: (Int?) -> Unit,
     onClose: () -> Unit
 ) {
     var showMeaningsPopup by remember { mutableStateOf(false) }
     var showButtons by rememberSaveable(displayStyle) { mutableStateOf(displayStyle == DisplayStyle.STANDARD) }
     var semitones by rememberSaveable(song?.id, initialTransposition) { mutableIntStateOf(initialTransposition) }
+    var capo by rememberSaveable(song?.id, initialCapo) { mutableStateOf(initialCapo) }
     val displayedSheet = remember(sheet, semitones) { sheet?.transpose(semitones) }
     val contentInsets = if (sheet != null) Modifier.windowInsetsPadding(WindowInsets.displayCutout) else Modifier
+    val updateTransposition: (Int) -> Unit = {
+        semitones = it
+        onTranspositionChange(it)
+    }
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -238,7 +279,12 @@ private fun ChordsViewerScreen(
                 }
         ) {
             if (displayedSheet != null) {
-                ChordSheetContent(displayedSheet, showButtons, onLandscapeSheet)
+                ChordSheetContent(
+                    displayedSheet, showButtons, displayStyle == DisplayStyle.REMOTE_DEFAULT, capo, onLandscapeSheet
+                ) {
+                    capo = it
+                    onCapoChange(it)
+                }
             } else if (imageSource != null) {
                 ChordsImageContent(imageSource, onClose)
             }
@@ -263,14 +309,15 @@ private fun ChordsViewerScreen(
                         {
                             ChordTransposeControls(
                                 semitones,
-                                onReset = { semitones = 0 },
-                                onStep = { semitones = cycleChordTranspose(semitones, it) }
+                                onReset = { updateTransposition(0) },
+                                onStep = { updateTransposition(cycleChordTranspose(semitones, it)) }
                             )
                         }
                     } else {
                         null
                     },
                     chordTransposition = semitones,
+                    chordCapo = capo,
                 )
             }
             if (showMeaningsPopup) {
@@ -289,7 +336,7 @@ private fun ChordTransposeControls(semitones: Int, onReset: () -> Unit, onStep: 
     val labelStyle = LocalTextStyle.current
     val measurer = rememberTextMeasurer()
     val maxLabelWidth = remember(measurer, labelStyle) {
-        (-5..6).maxOf { measurer.measure(formatAmount(it), style = labelStyle, maxLines = 1).size.width }
+        CHORD_TRANSPOSITION_RANGE.maxOf { measurer.measure(formatAmount(it), style = labelStyle, maxLines = 1).size.width }
     }
     val labelWidth = with(LocalDensity.current) { maxLabelWidth.toDp() }
     val arrowInset = dimensionResource(R.dimen.chord_transpose_arrow_inset)

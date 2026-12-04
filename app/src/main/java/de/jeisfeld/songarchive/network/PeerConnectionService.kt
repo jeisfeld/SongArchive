@@ -85,7 +85,8 @@ class PeerConnectionService : Service() {
                     val params = NearbyMessageCodec.displayParams(
                         style, songId, lyrics, lyricsShort,
                         chordMarkup = if (includesChords) intent.getStringExtra(EXTRA_CHORD_MARKUP) else null,
-                        chordTransposition = if (includesChords) intent.getIntExtra(EXTRA_CHORD_TRANSPOSITION, 0) else 0
+                        chordTransposition = if (includesChords) intent.getIntExtra(EXTRA_CHORD_TRANSPOSITION, 0) else 0,
+                        chordCapo = if (includesChords) intent.chordCapoExtra() else null
                     )
                     PeerConnectionViewModel.lastSentCommand = LastSentCommand(networkCommand, params)
                     peerConnectionHandler.sendCommandToClients(networkCommand, params)
@@ -99,7 +100,8 @@ class PeerConnectionService : Service() {
                     val params = NearbyMessageCodec.displayParams(
                         style, songId,
                         chordMarkup = intent.getStringExtra(EXTRA_CHORD_MARKUP),
-                        chordTransposition = intent.getIntExtra(EXTRA_CHORD_TRANSPOSITION, 0)
+                        chordTransposition = intent.getIntExtra(EXTRA_CHORD_TRANSPOSITION, 0),
+                        chordCapo = intent.chordCapoExtra()
                     )
                     PeerConnectionViewModel.lastSentCommand = LastSentCommand(NetworkCommand.DISPLAY_CHORDS, params)
                     peerConnectionHandler.sendCommandToClients(NetworkCommand.DISPLAY_CHORDS, params)

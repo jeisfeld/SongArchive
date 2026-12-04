@@ -1,5 +1,6 @@
 package de.jeisfeld.songarchive.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -17,5 +18,7 @@ data class FavoriteListSong(
     val listId: Int,
     val songId: String,
     val position: Int = 0,
-    val customTitle: String? = null
+    val customTitle: String? = null,
+    @ColumnInfo(defaultValue = "0") val chordTransposition: Int = 0,
+    val chordCapo: Int? = null
 )

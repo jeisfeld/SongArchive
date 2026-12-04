@@ -2,7 +2,10 @@ package de.jeisfeld.songarchive.network
 
 import com.google.gson.JsonParser
 import com.google.android.gms.nearby.connection.ConnectionsClient
+import de.jeisfeld.songarchive.db.FavoriteListEntryInput
+import de.jeisfeld.songarchive.db.FavoriteListSong
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class NearbyMessageCodecTest {
@@ -33,12 +36,13 @@ class NearbyMessageCodecTest {
     }
 
     @Test
-    fun bothSharingCommandsPreserveTranspositionAlongsideTheOriginalMarkup() {
+    fun bothSharingCommandsPreserveTranspositionAndCapoAlongsideTheOriginalMarkup() {
         val markup = """{"title":"Rehearsal","lines":[]}"""
         for (command in listOf(NetworkCommand.DISPLAY_SONG, NetworkCommand.DISPLAY_CHORDS)) {
-            for (semitones in listOf(-5, 6)) {
+            for ((semitones, capo) in listOf(-5 to 0, 6 to 20)) {
                 val params = NearbyMessageCodec.displayParams(
-                    DisplayStyle.REMOTE_DEFAULT, "0012a", chordMarkup = markup, chordTransposition = semitones
+                    DisplayStyle.REMOTE_DEFAULT, "0012a",
+                    chordMarkup = markup, chordTransposition = semitones, chordCapo = capo
                 )
                 val payload = NearbyMessageCodec.encodePayload(command, params)!!
                 val message = NearbyMessageCodec.decode(payload.decodeToString())
@@ -46,8 +50,18 @@ class NearbyMessageCodecTest {
                 assertEquals(command.name, message.command)
                 assertEquals(semitones, NearbyMessageCodec.chordTransposition(received))
                 assertEquals(semitones.toString(), received["chordTransposition"])
+                assertEquals(capo, NearbyMessageCodec.chordCapo(received))
+                assertEquals(capo.toString(), received["chordCapo"])
                 assertEquals(markup, received["chordmarkup"])
             }
+        }
+    }
+
+    @Test
+    fun missingOrInvalidCapoUsesTheSheetDefault() {
+        assertNull(NearbyMessageCodec.chordCapo(emptyMap()))
+        for (value in listOf("two", "-1", "21")) {
+            assertNull(NearbyMessageCodec.chordCapo(mapOf("chordCapo" to value)))
         }
     }
 
@@ -60,11 +74,12 @@ class NearbyMessageCodecTest {
     }
 
     @Test
-    fun transpositionStaysWithTheSongIfTheMarkupExceedsTheNearbyLimit() {
+    fun chordSettingsStayWithTheSongIfTheMarkupExceedsTheNearbyLimit() {
         val params = NearbyMessageCodec.displayParams(
             DisplayStyle.REMOTE_DEFAULT, "0012a",
             chordMarkup = "ü".repeat(ConnectionsClient.MAX_BYTES_DATA_SIZE / 2),
-            chordTransposition = -2
+            chordTransposition = -2,
+            chordCapo = 4
         )
         val command = NetworkCommand.DISPLAY_CHORDS
         val payload = NearbyMessageCodec.encodePayload(command, params)!!
@@ -78,10 +93,44 @@ class NearbyMessageCodecTest {
         val params = NearbyMessageCodec.displayParams(DisplayStyle.REMOTE_DEFAULT, "0012a", lyrics = "")
         val available = ConnectionsClient.MAX_BYTES_DATA_SIZE - NearbyMessageCodec.encode(command, params).length
         val full = params + ("lyrics" to "a".repeat(available))
-        val payload = NearbyMessageCodec.encodePayload(command, full + ("chordTransposition" to "-2"))!!
+        val payload = NearbyMessageCodec.encodePayload(command, full + mapOf("chordTransposition" to "-2", "chordCapo" to "0"))!!
 
         assertEquals(ConnectionsClient.MAX_BYTES_DATA_SIZE, payload.size)
         assertEquals(NearbyMessageCodec.encode(command, full), payload.decodeToString())
+    }
+
+    @Test
+    fun sharedFavoriteEntriesCarryPerSongSettingsAndReadOlderEntries() {
+        val entries = listOf(
+            FavoriteListSong(9, "0017", position = 2, chordTransposition = 6, chordCapo = 0),
+            FavoriteListSong(9, "0012a", position = 0, customTitle = "Auftakt", chordTransposition = -2, chordCapo = 20),
+            FavoriteListSong(9, "Y001", position = 1)
+        )
+        val payload = NearbyMessageCodec.encodeFavoriteEntries(entries)
+        assertJson(
+            """[
+                {"songId":"0012a","position":0,"customTitle":"Auftakt","chordTransposition":-2,"chordCapo":20},
+                {"songId":"Y001","position":1},
+                {"songId":"0017","position":2,"chordTransposition":6,"chordCapo":0}
+            ]""", payload
+        )
+        val command = NetworkCommand.SHARE_FAVORITE_LIST
+        val params = NearbyMessageCodec.favoriteListParams("Probe", "0012a,Y001,0017", true, payload)
+        val received = NearbyMessageCodec.decode(NearbyMessageCodec.encode(command, params)).params
+        assertEquals(
+            listOf(
+                FavoriteListEntryInput("0012a", 0, "Auftakt", -2, 20),
+                FavoriteListEntryInput("Y001", 1),
+                FavoriteListEntryInput("0017", 2, chordTransposition = 6, chordCapo = 0)
+            ),
+            NearbyMessageCodec.decodeFavoriteEntries(received?.get("entries"))
+        )
+        assertEquals(
+            listOf(FavoriteListEntryInput("0012a", 0, "Auftakt"), FavoriteListEntryInput("0017", 1)),
+            NearbyMessageCodec.decodeFavoriteEntries(
+                """[{"songId":"0012a","customTitle":"Auftakt"},{"songId":"0017","chordTransposition":7,"chordCapo":21}]"""
+            )
+        )
     }
 
     @Test

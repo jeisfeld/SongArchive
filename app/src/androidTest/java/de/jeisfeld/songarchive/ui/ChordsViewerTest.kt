@@ -1,7 +1,9 @@
 package de.jeisfeld.songarchive.ui
 
 import android.content.Intent
+import android.view.KeyEvent
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -16,12 +18,16 @@ import androidx.test.platform.app.InstrumentationRegistry
 import de.jeisfeld.songarchive.R
 import de.jeisfeld.songarchive.audio.isInternetAvailable
 import de.jeisfeld.songarchive.db.AppDatabase
+import de.jeisfeld.songarchive.db.FavoriteList
+import de.jeisfeld.songarchive.db.FavoriteListSong
 import de.jeisfeld.songarchive.db.Meaning
 import de.jeisfeld.songarchive.db.Song
 import de.jeisfeld.songarchive.db.SongMeaning
 import de.jeisfeld.songarchive.network.DisplayStyle
+import de.jeisfeld.songarchive.network.EXTRA_CHORD_CAPO
 import de.jeisfeld.songarchive.network.EXTRA_CHORD_MARKUP
 import de.jeisfeld.songarchive.network.EXTRA_CHORD_TRANSPOSITION
+import de.jeisfeld.songarchive.ui.favoritelists.FavoriteListSongsActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
@@ -107,15 +113,108 @@ class ChordsViewerTest {
         }
     }
 
-    private fun openSheet(style: DisplayStyle, semitones: Int = 0, songId: String? = null): ActivityScenario<ChordsViewerActivity> {
+    @Test
+    fun receivedCapoIsVisibleBeforeRevealingTheToolbar() {
+        openSheet(DisplayStyle.REMOTE_DEFAULT, capo = 0).use {
+            compose.onNodeWithText("Capo 0").assertIsDisplayed()
+            compose.onNodeWithContentDescription(context.getString(R.string.transpose_up)).assertDoesNotExist()
+            compose.onNodeWithText("Capo 0").performTouchInput { click() }
+            compose.onNodeWithContentDescription(context.getString(R.string.lower_chord_capo)).assertIsNotEnabled()
+            compose.onNodeWithContentDescription(context.getString(R.string.reset_chord_capo)).performClick()
+            compose.onNodeWithText("Capo 2").assertIsDisplayed()
+        }
+        openSheet(DisplayStyle.REMOTE_DEFAULT, capo = 20).use {
+            compose.onNodeWithText("Capo 20").performClick()
+            compose.onNodeWithContentDescription(context.getString(R.string.raise_chord_capo)).assertIsNotEnabled()
+        }
+        openSheet(DisplayStyle.REMOTE_DEFAULT).use {
+            compose.onNodeWithText("Capo 2").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun editingChordsFromFavoritesImmediatelySavesOnlyThatEntry() {
+        val songId = "Y-test-${UUID.randomUUID()}"
+        val song = Song(
+            id = songId,
+            title = "Rehearsal",
+            lyrics = "Sing together",
+            lyricsShort = null,
+            lyricsPaged = null,
+            author = "",
+            keywords = "",
+            chordmarkup = markup,
+            tabfilename = null,
+            mp3filename = null,
+            mp3filename2 = null,
+            title_normalized = " rehearsal",
+            lyrics_normalized = " sing together",
+            author_normalized = "",
+            keywords_normalized = ""
+        )
+        val database = AppDatabase.getDatabase(context)
+        val favorites = database.favoriteListDao()
+        val lists = listOf(FavoriteList(name = "Ordered", isSorted = true), FavoriteList(name = "Unordered"))
+        val listIds = runBlocking {
+            database.withTransaction {
+                database.songDao().insertSong(song)
+                lists.map { favorites.insert(it).toInt() }.also { ids ->
+                    favorites.insertSongs(ids.map { FavoriteListSong(it, songId) })
+                }
+            }
+        }
+
+        try {
+            for (listId in listIds) {
+                val intent = Intent(context, FavoriteListSongsActivity::class.java).putExtra("LIST_ID", listId)
+                ActivityScenario.launch<FavoriteListSongsActivity>(intent).use {
+                    fun openFavoriteChords() {
+                        val chords = compose.onNodeWithContentDescription(context.getString(R.string.view_chords))
+                        compose.waitUntil(5_000) { chords.isDisplayed() }
+                        chords.performClick()
+                        val transpose = compose.onNodeWithContentDescription(context.getString(R.string.transpose_up))
+                        compose.waitUntil(5_000) { transpose.isDisplayed() }
+                    }
+                    openFavoriteChords()
+                    compose.onNodeWithText("Am").assertIsDisplayed()
+                    compose.onNodeWithText("Capo 2").performClick()
+                    compose.onNodeWithContentDescription(context.getString(R.string.raise_chord_capo)).performClick()
+                    InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+                    compose.onNodeWithContentDescription(context.getString(R.string.transpose_up)).performClick()
+                    compose.onNodeWithContentDescription("Close").performClick()
+
+                    openFavoriteChords()
+                    compose.onNodeWithText("Bbm").assertIsDisplayed()
+                    compose.onNodeWithText("Capo 3").performClick()
+                    compose.onNodeWithContentDescription(context.getString(R.string.reset_chord_capo)).performClick()
+                    InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+                    compose.onNodeWithContentDescription("Close").performClick()
+                    openFavoriteChords()
+                    compose.onNodeWithText("Capo 2").assertIsDisplayed()
+                    compose.onNodeWithText("Bbm").assertIsDisplayed()
+                    compose.onNodeWithContentDescription("Close").performClick()
+                }
+            }
+        } finally {
+            runBlocking {
+                listIds.forEach { id -> favorites.getById(id)?.let { favorites.delete(it) } }
+                database.songDao().deleteSongById(songId)
+            }
+        }
+    }
+
+    private val markup =
+        """{"version":1,"title":"Rehearsal","details":["Capo 2"],"lines":[{"kind":"chords","runs":[{"text":"Am"}]}]}"""
+
+    private fun openSheet(
+        style: DisplayStyle, semitones: Int = 0, songId: String? = null, capo: Int? = null
+    ): ActivityScenario<ChordsViewerActivity> {
         val intent = Intent(context, ChordsViewerActivity::class.java).apply {
             putExtra("STYLE", style)
             if (songId != null) putExtra("SONG_ID", songId)
             putExtra(EXTRA_CHORD_TRANSPOSITION, semitones)
-            putExtra(
-                EXTRA_CHORD_MARKUP,
-                """{"version":1,"title":"Rehearsal","details":[],"lines":[{"kind":"chords","runs":[{"text":"Am"}]}]}"""
-            )
+            if (capo != null) putExtra(EXTRA_CHORD_CAPO, capo)
+            putExtra(EXTRA_CHORD_MARKUP, markup)
         }
         return ActivityScenario.launch(intent)
     }

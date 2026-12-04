@@ -61,7 +61,8 @@ fun SongTable(
     onAddToList: ((Song) -> Unit)? = null,
     addableIds: Set<String> = emptySet(),
     listState: LazyListState? = null,
-    playbackSongs: List<Song> = songs
+    playbackSongs: List<Song> = songs,
+    favoriteListId: Int? = null
 ) {
     val context = LocalContext.current
     val downloadedAudio by OfflineAudio.get(context).downloads.collectAsState()
@@ -112,6 +113,7 @@ fun SongTable(
         HorizontalDivider(color = AppColors.TextColorLight, thickness = 2.dp)
         LazyColumn(modifier = Modifier.fillMaxSize(), state = lazyListState) {
             items(displayedSongs, key = { song -> "${song.id}-$chordRefreshKey" }) { song ->
+                val songFavoriteListId = favoriteListId.takeIf { song.id in removableIds }
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -171,12 +173,17 @@ fun SongTable(
                                 modifier = Modifier.size(dimensionResource(id = R.dimen.icon_size_small)).clickable {
                                     val intent = Intent(context, LyricsViewerActivity::class.java)
                                     intent.putExtra("SONG", song)
+                                    songFavoriteListId?.let { intent.putExtra(EXTRA_FAVORITE_LIST_ID, it) }
                                     intent.putAudioQueue(audioQueue)
                                     context.startActivity(intent)
                                 }
                             )
 
-                            SongChordsButton(song, viewModel, iconSize, audioQueue = { audioQueue })
+                            SongChordsButton(
+                                song, viewModel, iconSize,
+                                favoriteListId = songFavoriteListId,
+                                audioQueue = { audioQueue }
+                            )
 
                             if (song.canPlayAudio(isConnected, downloadedAudio) || currentlyPlayingSong?.id == song.id) {
                                 Image(

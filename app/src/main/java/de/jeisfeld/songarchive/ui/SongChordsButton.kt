@@ -20,12 +20,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+internal const val EXTRA_FAVORITE_LIST_ID = "FAVORITE_LIST_ID"
+
 @Composable
 internal fun SongChordsButton(
     song: Song,
     viewModel: SongViewModel,
     iconSize: Dp,
     chordRefreshKey: Int = 0,
+    favoriteListId: Int? = null,
     audioQueue: () -> List<String>
 ) {
     val context = LocalContext.current
@@ -46,6 +49,7 @@ internal fun SongChordsButton(
                     putExtra("SONG", song)
                     putAudioQueue(songIds)
                     putExtra("MEANINGS", meanings)
+                    favoriteListId?.let { putExtra(EXTRA_FAVORITE_LIST_ID, it) }
                 })
             }
         }

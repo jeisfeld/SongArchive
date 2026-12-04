@@ -44,6 +44,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import de.jeisfeld.songarchive.db.AppDatabase
 import de.jeisfeld.songarchive.audio.EXTRA_AUDIO_QUEUE
+import de.jeisfeld.songarchive.db.FavoriteListSong
 import de.jeisfeld.songarchive.db.Meaning
 import de.jeisfeld.songarchive.db.Song
 import de.jeisfeld.songarchive.db.SongViewModel
@@ -118,11 +119,21 @@ class LyricsViewerActivity : AppCompatActivity() {
                 updateUI(null, lyrics, lyricsShort, displayStyle)
             }
         } else {
-            updateUI(song, null, null, displayStyle)
+            val favoriteListId = intent.getIntExtra(EXTRA_FAVORITE_LIST_ID, 0)
+            if (favoriteListId > 0) {
+                lifecycleScope.launch {
+                    val entry = AppDatabase.getDatabase(application).favoriteListDao().getSongEntry(favoriteListId, song.id)
+                    updateUI(song, null, null, displayStyle, entry)
+                }
+            } else {
+                updateUI(song, null, null, displayStyle)
+            }
         }
     }
 
-    private fun updateUI(song: Song?, lyrics: String?, lyricsShort: String?, displayStyle: DisplayStyle) {
+    private fun updateUI(
+        song: Song?, lyrics: String?, lyricsShort: String?, displayStyle: DisplayStyle, favoriteEntry: FavoriteListSong? = null
+    ) {
         val displayLyrics = song?.lyrics?.replace("|", "")?.trim() ?: lyrics ?: " "
         val displayLyricsShort = song?.lyricsShort?.replace("|", "")?.trim() ?: lyricsShort ?: displayLyrics
         var setLyricsPaged: ((String?) -> Unit)? = null
@@ -138,7 +149,8 @@ class LyricsViewerActivity : AppCompatActivity() {
                     onClose = { finish() },
                     setLyricsPagedCallback = { setLyricsPaged = it },
                     viewModel = songViewModel,
-                    audioQueue = intent.getStringArrayListExtra(EXTRA_AUDIO_QUEUE).orEmpty()
+                    audioQueue = intent.getStringArrayListExtra(EXTRA_AUDIO_QUEUE).orEmpty(),
+                    favoriteEntry = favoriteEntry
                 )
             }
         }
@@ -155,7 +167,8 @@ fun LyricsViewerScreen(
     onClose: () -> Unit,
     setLyricsPagedCallback: ((String?) -> Unit) -> Unit = {},
     viewModel: SongViewModel? = null,
-    audioQueue: List<String> = emptyList()
+    audioQueue: List<String> = emptyList(),
+    favoriteEntry: FavoriteListSong? = null
 ) {
     val configuration = LocalConfiguration.current
     val density = LocalDensity.current
@@ -163,6 +176,7 @@ fun LyricsViewerScreen(
 
     var currentSong by remember { mutableStateOf(song) }
     val songId = currentSong?.id
+    val chordSettings = favoriteEntry?.takeIf { it.songId == songId }
     var meanings by remember(songId) { mutableStateOf(emptyList<Meaning>()) }
     var showMeaningsPopup by remember(songId) { mutableStateOf(false) }
     LaunchedEffect(songId, viewModel) {
@@ -324,6 +338,8 @@ fun LyricsViewerScreen(
                 onShowMeaningChange = { showMeaningsPopup = it },
                 onDisplayLyricsPage = { lyricsPageOverride = it },
                 onClose = onClose,
+                chordTransposition = chordSettings?.chordTransposition ?: 0,
+                chordCapo = chordSettings?.chordCapo,
                 onEditSong = if (viewModel != null && currentSong != null) {
                     { selectedSong ->
                         if (selectedSong.id.startsWith("Y")) {

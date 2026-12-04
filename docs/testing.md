@@ -12,7 +12,7 @@ Run commands from the repository root. The automated suites use synthetic data a
 ./gradlew :app:connectedDebugAndroidTest
 ```
 
-JVM tests cover the Nearby permission matrix and message formats, local chord URI storage, and decoding the archive sync payload. The Room tests exercise the real DAO queries for ranking and default song order, preserve local songs and their favorite entries during the catalog clear step, and verify favorite order and per-list titles. To compile the instrumentation APK without a device, run `./gradlew :app:assembleDebugAndroidTest`.
+JVM tests cover the Nearby permission matrix and message formats, local chord URI storage, and decoding the archive sync payload. The Room tests exercise the real DAO queries for ranking and default song order, preserve local songs and their favorite entries during the catalog clear step, and verify favorite order, per-list titles, and chord settings. Compose tests cover editing favorite chord settings and displaying a shared capo. To compile the instrumentation APK without a device, run `./gradlew :app:assembleDebugAndroidTest`.
 
 The JVM HTML report is at `app/build/reports/tests/testDebugUnitTest/index.html`. Gradle writes instrumentation results under `app/build/outputs/androidTest-results/connected/` and the report under `app/build/reports/androidTests/connected/`.
 
@@ -56,7 +56,7 @@ Use a test device and, for sync or upload, a configured test archive account.
 | Upload a song to the database | PHP accepts a local song, handles a duplicate ID, and returns the new song in the sync download | Upload from the Android app and verify the new song in a test archive. |
 | Change language in Settings | — | Switch between available languages and verify the preference after restarting the app. |
 | Set a default network connection | Nearby permission rules | Select a default connection, restart the app, and verify the shortcut starts the chosen mode. |
-| Create sorted and unsorted favorite lists | Room entry order and custom titles, plus both sort flag values in the sharing payload | Create both list types in the app, add songs, and verify ordering after reopening. |
-| Send songs over Nearby | Outbound song, lyrics, chords, blank-display, disconnect, and favorite-list JSON, plus decoding of existing text and favorite-list messages | Connect two devices, send songs and lyric-only updates, verify the text and chord client modes, then reconnect and check that the current display is restored. |
+| Create sorted and unsorted favorite lists | Room entry order and custom titles, plus both sort flag values in the sharing payload | Create both list types, add the same song to each, and verify ordering after reopening. Change capo and transposition in one list, then reopen the sheet from both lists and verify their settings. |
+| Send songs over Nearby | Outbound song, lyrics, chords, blank-display, disconnect, and favorite-list JSON, plus decoding of existing text and favorite-list messages | Connect two devices, send songs and lyric-only updates, verify the text and chord client modes, then reconnect and check that the current display is restored. Send a song with an explicit capo of 0, reset to the original capo, and send again. Share a favorite list and verify the imported entries open with their saved capo and transposition. |
 
 Also check audio track switching and notification controls with the screen off, and capture an image with OCR configured when changing the camera flow. For Nearby permission and reconnection cases, see the [Android 17 upgrade notes](android-17-upgrade.md).

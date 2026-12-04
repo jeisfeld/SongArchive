@@ -3,17 +3,24 @@ package de.jeisfeld.songarchive.db
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.room.withTransaction
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import de.jeisfeld.songarchive.db.FavoriteListSong
 
-data class FavoriteListEntryInput(val songId: String, val position: Int, val customTitle: String?)
+data class FavoriteListEntryInput(
+    val songId: String,
+    val position: Int,
+    val customTitle: String? = null,
+    val chordTransposition: Int = 0,
+    val chordCapo: Int? = null
+)
 
 class FavoriteListViewModel(application: Application) : AndroidViewModel(application) {
-    private val dao = AppDatabase.getDatabase(application).favoriteListDao()
-    private val songDao = AppDatabase.getDatabase(application).songDao()
+    private val database = AppDatabase.getDatabase(application)
+    private val dao = database.favoriteListDao()
+    private val songDao = database.songDao()
 
     val lists: StateFlow<List<FavoriteList>> = dao.getAll().stateIn(
         scope = viewModelScope,
@@ -28,77 +35,37 @@ class FavoriteListViewModel(application: Application) : AndroidViewModel(applica
         }
     }
 
-    suspend fun addListWithSongs(name: String, songIds: List<String>, sorted: Boolean = false): List<String> {
-        val missing = mutableListOf<String>()
-        val valid = mutableListOf<String>()
-        songIds.forEach { id ->
-            val exists = songDao.getSongById(id) != null
-            if (exists) {
-                valid.add(id)
-            } else {
-                missing.add(id)
-            }
+    suspend fun addListWithEntries(name: String, entries: List<FavoriteListEntryInput>, sorted: Boolean): List<String> =
+        database.withTransaction {
+            val maxPosition = dao.getMaxListPosition()
+            val listId = dao.insert(FavoriteList(name = name, isSorted = sorted, position = maxPosition + 1)).toInt()
+            insertAvailableEntries(listId, entries)
         }
-        val maxPosition = dao.getMaxListPosition()
-        val listId = dao.insert(FavoriteList(name = name, isSorted = sorted, position = maxPosition + 1)).toInt()
-        dao.insertSongs(valid.mapIndexed { index, songId -> FavoriteListSong(listId, songId, index) })
-        return missing
-    }
-
-    suspend fun addListWithEntries(name: String, entries: List<FavoriteListEntryInput>, sorted: Boolean): List<String> {
-        val missing = mutableListOf<String>()
-        val validEntries = mutableListOf<FavoriteListSong>()
-        entries.sortedBy { it.position }.forEach { entry ->
-            val exists = songDao.getSongById(entry.songId) != null
-            if (exists) {
-                validEntries.add(FavoriteListSong(0, entry.songId, entry.position, entry.customTitle))
-            } else {
-                missing.add(entry.songId)
-            }
-        }
-        val maxPosition = dao.getMaxListPosition()
-        val listId = dao.insert(FavoriteList(name = name, isSorted = sorted, position = maxPosition + 1)).toInt()
-        dao.insertSongs(validEntries.map { it.copy(listId = listId) })
-        return missing
-    }
-
 
     suspend fun getListByName(name: String): FavoriteList? {
         return dao.getByName(name)
     }
 
-    suspend fun overwriteListWithSongs(listId: Int, sorted: Boolean, songIds: List<String>): List<String> {
-        val missing = mutableListOf<String>()
-        val valid = mutableListOf<String>()
-        songIds.forEach { id ->
-            val exists = songDao.getSongById(id) != null
-            if (exists) {
-                valid.add(id)
-            } else {
-                missing.add(id)
-            }
+    suspend fun overwriteListWithEntries(listId: Int, sorted: Boolean, entries: List<FavoriteListEntryInput>): List<String> =
+        database.withTransaction {
+            val existing = dao.getById(listId) ?: return@withTransaction emptyList()
+            dao.update(existing.copy(isSorted = sorted))
+            dao.deleteAllSongsFromList(listId)
+            insertAvailableEntries(listId, entries)
         }
-        val existing = dao.getById(listId) ?: return missing
-        dao.update(existing.copy(isSorted = sorted))
-        dao.deleteAllSongsFromList(listId)
-        dao.insertSongs(valid.mapIndexed { index, songId -> FavoriteListSong(listId, songId, index) })
-        return missing
-    }
 
-    suspend fun overwriteListWithEntries(listId: Int, sorted: Boolean, entries: List<FavoriteListEntryInput>): List<String> {
+    private suspend fun insertAvailableEntries(listId: Int, entries: List<FavoriteListEntryInput>): List<String> {
         val missing = mutableListOf<String>()
         val validEntries = mutableListOf<FavoriteListSong>()
         entries.sortedBy { it.position }.forEach { entry ->
-            val exists = songDao.getSongById(entry.songId) != null
-            if (exists) {
-                validEntries.add(FavoriteListSong(listId, entry.songId, entry.position, entry.customTitle))
+            if (songDao.getSongById(entry.songId) != null) {
+                validEntries.add(
+                    FavoriteListSong(listId, entry.songId, entry.position, entry.customTitle, entry.chordTransposition, entry.chordCapo)
+                )
             } else {
                 missing.add(entry.songId)
             }
         }
-        val existing = dao.getById(listId) ?: return missing
-        dao.update(existing.copy(isSorted = sorted))
-        dao.deleteAllSongsFromList(listId)
         dao.insertSongs(validEntries)
         return missing
     }

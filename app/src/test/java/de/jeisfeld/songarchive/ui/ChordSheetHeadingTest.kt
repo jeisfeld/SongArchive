@@ -27,4 +27,24 @@ class ChordSheetHeadingTest {
         assertEquals(listOf(comment), details.credits)
         assertEquals(listOf("Capo0", "Drop-D, Capo 2"), details.capo)
     }
+
+    @Test
+    fun capoOverrideKeepsTuningMeterAndOtherHeadingDetails() {
+        val details = chordSheetHeadingDetails(listOf("Drop-D, Capo 2", "(¾)Capo 4", "Ada Example").map(::AnnotatedString))
+        val updated = details.withDisplayedCapo(0, "Capo 0")
+
+        assertEquals(2, details.defaultCapo)
+        assertEquals(listOf("Drop-D, Capo 0", "(¾)Capo 4"), updated.capo)
+        assertEquals(details.credits, updated.credits)
+        assertEquals(details, details.withDisplayedCapo(null, "Capo 2"))
+    }
+
+    @Test
+    fun unmarkedSheetCanDisplayAndChangeCapoZero() {
+        val details = chordSheetHeadingDetails(emptyList())
+
+        assertEquals(0, details.defaultCapo)
+        assertEquals(listOf("Capo 0"), details.withDisplayedCapo(null, "Capo 0").capo)
+        assertEquals(listOf("Capo 20"), details.withDisplayedCapo(20, "Capo 20").capo)
+    }
 }

@@ -1,7 +1,9 @@
 package de.jeisfeld.songarchive.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -12,6 +14,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -19,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -32,6 +38,9 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.ScrollAxisRange
 import androidx.compose.ui.semantics.horizontalScrollAxisRange
 import androidx.compose.ui.semantics.scrollBy
@@ -61,6 +70,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import de.jeisfeld.songarchive.CHORD_CAPO_RANGE
 import de.jeisfeld.songarchive.R
 import org.json.JSONException
 import org.json.JSONObject
@@ -146,7 +156,18 @@ internal data class ChordSheet(
     }
 }
 
-internal data class ChordSheetHeadingDetails(val credits: List<AnnotatedString>, val capo: List<String>)
+internal data class ChordSheetHeadingDetails(val credits: List<AnnotatedString>, val capo: List<String>) {
+    val defaultCapo: Int
+        get() = capo.firstOrNull()?.let { capoNumber.find(it)?.value?.toIntOrNull() } ?: 0
+
+    fun withDisplayedCapo(override: Int?, fallbackLabel: String): ChordSheetHeadingDetails {
+        val first = capo.firstOrNull() ?: return copy(capo = listOf(fallbackLabel))
+        if (override == null) return this
+        return copy(capo = listOf(first.replaceFirst(capoNumber, override.toString())) + capo.drop(1))
+    }
+}
+
+private val capoNumber = Regex("""\d+$""")
 
 private val capoDetail = Regex(
     """^((?:drop-d,\s*|\(?[\d¾:/]+\)?\s*)?capo\s*\d+)\b\s*(.*)$""",
@@ -239,10 +260,27 @@ private fun AnnotatedString.withoutComments(tag: String): AnnotatedString {
 }
 
 @Composable
-internal fun ChordSheetContent(sheet: ChordSheet, showControls: Boolean, onLandscapeSheet: (Boolean) -> Unit) {
+internal fun ChordSheetContent(
+    sourceSheet: ChordSheet,
+    showControls: Boolean,
+    showCapoInFocus: Boolean,
+    capoOverride: Int?,
+    onLandscapeSheet: (Boolean) -> Unit,
+    onCapoChange: (Int?) -> Unit
+) {
+    val capo = capoOverride ?: sourceSheet.headingDetails.defaultCapo
+    val capoLabel = stringResource(R.string.chord_capo, capo)
+    val sheet = remember(sourceSheet, capoOverride, capoLabel) {
+        sourceSheet.copy(headingDetails = sourceSheet.headingDetails.withDisplayedCapo(capoOverride, capoLabel))
+    }
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
-    val focusedSheet = remember(sheet) { sheet.forFocusMode() }
+    val focusedSheet = remember(sheet, showCapoInFocus) {
+        val focused = sheet.forFocusMode()
+        if (showCapoInFocus) {
+            focused.copy(headingDetails = focused.headingDetails.copy(capo = sheet.headingDetails.capo))
+        } else focused
+    }
     val displayedSheet = if (showControls) sheet else focusedSheet
     val naturalWidth = remember(sheet, measurer, density) {
         measureChordSheetWidth(sheet, measurer, density, 1f)
@@ -297,7 +335,10 @@ internal fun ChordSheetContent(sheet: ChordSheet, showControls: Boolean, onLands
             LaunchedEffect(fit.landscape) { onLandscapeSheet(fit.landscape) }
             key(showControls) {
                 PannableChordSheet(
-                    displayedSheet, fittedWidth.toDp(), fittedScale, landscapeHeight, fittedArea
+                    displayedSheet, fittedWidth.toDp(), fittedScale, landscapeHeight, fittedArea,
+                    capoMenu = if (showControls || showCapoInFocus) {
+                        { expanded, onDismiss -> ChordCapoMenu(expanded, onDismiss, capo, capoOverride != null, onCapoChange) }
+                    } else null
                 )
             }
         }.single().measure(Constraints.fixed(fit.viewport.width, fit.viewport.height))
@@ -354,7 +395,8 @@ internal fun fitChordSheetWidth(
 
 @Composable
 private fun PannableChordSheet(
-    sheet: ChordSheet, width: Dp, fittedScale: Float, landscapeHeight: Int, fittedArea: IntRect
+    sheet: ChordSheet, width: Dp, fittedScale: Float, landscapeHeight: Int, fittedArea: IntRect,
+    capoMenu: (@Composable (Boolean, () -> Unit) -> Unit)?
 ) {
     var transform by remember { mutableStateOf(ChordSheetTransform()) }
     var pageSize by remember { mutableStateOf(IntSize.Zero) }
@@ -364,7 +406,8 @@ private fun PannableChordSheet(
         content = {
             ChordSheetPage(
                 sheet, width, fittedScale, Modifier.onSizeChanged { pageSize = it },
-                landscapeHeight = landscapeHeight
+                landscapeHeight = landscapeHeight,
+                capoMenu = capoMenu
             )
         },
         modifier = Modifier.fillMaxSize()
@@ -469,7 +512,8 @@ private fun ChordSheetPage(
     width: Dp,
     scale: Float,
     modifier: Modifier = Modifier,
-    landscapeHeight: Int = 0
+    landscapeHeight: Int = 0,
+    capoMenu: (@Composable (Boolean, () -> Unit) -> Unit)? = null
 ) {
     val density = LocalDensity.current
     val rowStyle = chordRowStyle.scaled(density, scale)
@@ -487,7 +531,7 @@ private fun ChordSheetPage(
     Layout(
         modifier = modifier,
         content = {
-            ChordSheetHeading(sheet, width, scale)
+            ChordSheetHeading(sheet, width, scale, capoMenu)
             Spacer(Modifier.height(12.dp * scale))
             sheet.lines.forEachIndexed { index, line ->
                 val nextKind = sheet.lines.getOrNull(index + 1)?.kind
@@ -555,7 +599,9 @@ private fun ChordSheetPage(
 }
 
 @Composable
-private fun ChordSheetHeading(sheet: ChordSheet, width: Dp, scale: Float) {
+private fun ChordSheetHeading(
+    sheet: ChordSheet, width: Dp, scale: Float, capoMenu: (@Composable (Boolean, () -> Unit) -> Unit)?
+) {
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
     val (credits, capo) = sheet.headingDetails
@@ -607,15 +653,48 @@ private fun ChordSheetHeading(sheet: ChordSheet, width: Dp, scale: Float) {
             Spacer(Modifier.weight(1f))
         }
         if (capoText.isNotEmpty()) {
-            Text(
-                capoText,
-                Modifier.alignByBaseline(),
-                color = chordSheetColor("detail"),
-                style = detailsStyle,
-                textAlign = TextAlign.End,
-                maxLines = 1,
-                softWrap = false
-            )
+            Box(Modifier.alignByBaseline()) {
+                var expanded by rememberSaveable { mutableStateOf(false) }
+                Text(
+                    capoText,
+                    modifier = if (capoMenu == null) Modifier else Modifier.clickable(
+                        onClickLabel = stringResource(R.string.edit_chord_capo),
+                        role = Role.Button,
+                        onClick = { expanded = true }
+                    ),
+                    color = chordSheetColor("detail"),
+                    style = detailsStyle,
+                    textAlign = TextAlign.End,
+                    maxLines = 1,
+                    softWrap = false
+                )
+                capoMenu?.invoke(expanded) { expanded = false }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChordCapoMenu(
+    expanded: Boolean, onDismiss: () -> Unit, capo: Int, hasOverride: Boolean, onCapoChange: (Int?) -> Unit
+) {
+    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        Row {
+            IconButton(
+                enabled = capo < CHORD_CAPO_RANGE.last,
+                onClick = { onCapoChange(capo + 1) }
+            ) {
+                Icon(painterResource(R.drawable.ic_transpose_up), stringResource(R.string.raise_chord_capo))
+            }
+            IconButton(enabled = hasOverride, onClick = { onCapoChange(null) }) {
+                Icon(painterResource(R.drawable.ic_sync), stringResource(R.string.reset_chord_capo))
+            }
+            IconButton(
+                enabled = capo > CHORD_CAPO_RANGE.first,
+                onClick = { onCapoChange((capo - 1).coerceIn(CHORD_CAPO_RANGE)) }
+            ) {
+                Icon(painterResource(R.drawable.ic_transpose_down), stringResource(R.string.lower_chord_capo))
+            }
         }
     }
 }

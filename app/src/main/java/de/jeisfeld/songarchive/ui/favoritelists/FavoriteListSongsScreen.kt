@@ -71,6 +71,7 @@ import de.jeisfeld.songarchive.db.FavoriteListSongWithSong
 import de.jeisfeld.songarchive.db.FavoriteListViewModel
 import de.jeisfeld.songarchive.db.SongViewModel
 import de.jeisfeld.songarchive.ui.LyricsViewerActivity
+import de.jeisfeld.songarchive.ui.EXTRA_FAVORITE_LIST_ID
 import de.jeisfeld.songarchive.ui.SearchBar
 import de.jeisfeld.songarchive.ui.SongTable
 import de.jeisfeld.songarchive.ui.theme.AppColors
@@ -313,11 +314,12 @@ fun FavoriteListSongsScreen(
                                         .clickable {
                                             val intent = Intent(context, LyricsViewerActivity::class.java)
                                             intent.putExtra("SONG", entry.song)
+                                            intent.putExtra(EXTRA_FAVORITE_LIST_ID, listId)
                                             intent.putAudioQueue(orderedAudioQueue())
                                             context.startActivity(intent)
                                         }
                                 )
-                                SongChordsButton(entry.song, viewModel, iconSize, chordRefreshKey, orderedAudioQueue)
+                                SongChordsButton(entry.song, viewModel, iconSize, chordRefreshKey, listId, orderedAudioQueue)
                                 if (entry.song.canPlayAudio(isConnected, downloadedAudio) || currentlyPlayingSong?.id == entry.song.id) {
                                     Image(
                                         painter = painterResource(
@@ -382,6 +384,7 @@ fun FavoriteListSongsScreen(
                     isConnected = isConnected,
                     chordRefreshKey = chordRefreshKey,
                     listState = songTableListState,
+                    favoriteListId = listId,
                     onRemoveFromList = { song ->
                         deleteTarget = entries.firstOrNull { it.entry.songId == song.id }
                     },

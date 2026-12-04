@@ -131,6 +131,11 @@
     <string name="transpose_fifth_up">Um eine Quinte höher transponieren (7 Halbtöne)</string>
     <string name="chord_transposition">Transposition in Halbtönen: %1$s</string>
     <string name="reset_chord_transposition">Transposition zurücksetzen</string>
+    <string name="chord_capo">Capo %1$d</string>
+    <string name="edit_chord_capo">Capo ändern</string>
+    <string name="raise_chord_capo">Capo höher setzen</string>
+    <string name="reset_chord_capo">Ursprünglichen Capo wiederherstellen</string>
+    <string name="lower_chord_capo">Capo tiefer setzen</string>
     <string name="close">Schließen</string>
     <string name="offline_audio">Offline-Audio</string>
     <string name="offline_audio_enable">Lieder offline verfügbar halten</string>

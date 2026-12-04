@@ -217,6 +217,7 @@ class NearbyConnectionHandler(private val context: Context) : PeerConnectionHand
                     if (PeerConnectionViewModel.clientMode == ClientMode.CHORDS && songId.isNotEmpty()) {
                         putExtra(EXTRA_CHORD_MARKUP, message.params[NearbyMessageCodec.CHORD_MARKUP])
                         putExtra(EXTRA_CHORD_TRANSPOSITION, NearbyMessageCodec.chordTransposition(message.params))
+                        NearbyMessageCodec.chordCapo(message.params)?.let { putExtra(EXTRA_CHORD_CAPO, it) }
                     }
                     addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
