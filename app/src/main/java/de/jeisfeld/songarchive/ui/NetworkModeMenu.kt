@@ -2,7 +2,6 @@ package de.jeisfeld.songarchive.ui
 
 import android.content.Context
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,6 +11,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.MaterialTheme
@@ -31,6 +32,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import de.jeisfeld.songarchive.R
@@ -49,10 +51,11 @@ fun NetworkModeMenu(
 ) {
     val networkOptions = listOf(PeerConnectionMode.DISABLED, PeerConnectionMode.SERVER, PeerConnectionMode.CLIENT)
     var selectedNetworkOption by remember { mutableStateOf(selectedNetworkMode) }
-    val clientOptions = listOf(ClientMode.LYRICS_BS, ClientMode.LYRICS_BW, ClientMode.LYRICS_WB, ClientMode.CHORDS)
+    val clientOptions = listOf(
+        ClientMode.LYRICS_BS, ClientMode.LYRICS_BW, ClientMode.LYRICS_WB, ClientMode.CHORDS, ClientMode.CHORDS_NO_CAPO
+    )
     var selectedClientOption by remember { mutableStateOf(selectedClientMode) }
 
-    val minHeight = dimensionResource(R.dimen.network_menu_min_height)
     val verticalOffset = dimensionResource(R.dimen.network_menu_vertical_offset)
     val menuWidth = dimensionResource(R.dimen.network_menu_width)
     val rightMargin = dimensionResource(R.dimen.network_menu_right_margin)
@@ -70,78 +73,44 @@ fun NetworkModeMenu(
             color = AppColors.BackgroundShaded,
             modifier = Modifier.width(menuWidth)
         ) {
-            Column(
-                modifier = Modifier
-                    .padding(24.dp)
-                    .heightIn(min = minHeight)
-            ) {
+            Column(Modifier.padding(horizontal = 24.dp, vertical = 12.dp)) {
                 Text(
                     text = stringResource(R.string.network_mode),
                     style = MaterialTheme.typography.headlineSmall,
                     color = AppColors.TextColor
                 )
 
-                Spacer(modifier = Modifier.height(dimensionResource(R.dimen.spacing_small)))
+                Spacer(Modifier.height(4.dp))
 
-                networkOptions.forEachIndexed { index, option ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = dimensionResource(R.dimen.spacing_vertical_small))
-                            .clickable { selectedNetworkOption = option }
-                    ) {
-                        RadioButton(
-                            selected = (selectedNetworkOption == option),
-                            onClick = { selectedNetworkOption = option },
-                            colors = RadioButtonDefaults.colors(
-                                selectedColor = AppColors.TextColor,
-                                unselectedColor = AppColors.TextColorLight
-                            )
-                        )
-                        Text(
-                            text = stringArrayResource(R.array.network_modes)[index],
-                            modifier = Modifier.padding(start = dimensionResource(R.dimen.spacing_medium)),
-                            color = AppColors.TextColor
-                        )
+                val networkLabels = stringArrayResource(R.array.network_modes)
+                Column(Modifier.selectableGroup()) {
+                    networkOptions.forEachIndexed { index, option ->
+                        NetworkModeOption(networkLabels[index], selectedNetworkOption == option) {
+                            selectedNetworkOption = option
+                        }
                     }
                 }
 
-                // 👇 Only show when Client is selected
                 if (selectedNetworkOption == PeerConnectionMode.CLIENT) {
-                    Spacer(modifier = Modifier.height(dimensionResource(R.dimen.spacing_medium)))
+                    Spacer(Modifier.height(8.dp))
                     Text(
                         text = stringResource(R.string.client_type),
                         style = MaterialTheme.typography.titleMedium,
                         color = AppColors.TextColor
                     )
-                    Spacer(modifier = Modifier.height(dimensionResource(R.dimen.spacing_small)))
+                    Spacer(Modifier.height(4.dp))
 
-                    clientOptions.forEachIndexed { index, option ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { selectedClientOption = option }
-                        ) {
-                            RadioButton(
-                                selected = (selectedClientOption == option),
-                                onClick = { selectedClientOption = option },
-                                colors = RadioButtonDefaults.colors(
-                                    selectedColor = AppColors.TextColor,
-                                    unselectedColor = AppColors.TextColorLight
-                                )
-                            )
-                            Text(
-                                text = stringArrayResource(R.array.client_modes)[index],
-                                modifier = Modifier.padding(start = dimensionResource(R.dimen.spacing_medium)),
-                                color = AppColors.TextColor
-                            )
+                    val clientLabels = stringArrayResource(R.array.client_modes)
+                    Column(Modifier.selectableGroup()) {
+                        clientOptions.forEachIndexed { index, option ->
+                            NetworkModeOption(clientLabels[index], selectedClientOption == option) {
+                                selectedClientOption = option
+                            }
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(dimensionResource(R.dimen.spacing_heading_vertical)))
+                Spacer(Modifier.height(8.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -160,5 +129,30 @@ fun NetworkModeMenu(
 
             }
         }
+    }
+}
+
+@Composable
+private fun NetworkModeOption(label: String, selected: Boolean, onSelect: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 36.dp)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        RadioButton(
+            selected = selected,
+            onClick = null,
+            colors = RadioButtonDefaults.colors(
+                selectedColor = AppColors.TextColor,
+                unselectedColor = AppColors.TextColorLight
+            )
+        )
+        Text(
+            text = label,
+            modifier = Modifier.padding(start = dimensionResource(R.dimen.spacing_medium), top = 4.dp, bottom = 4.dp),
+            color = AppColors.TextColor
+        )
     }
 }

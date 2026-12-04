@@ -20,7 +20,6 @@
     <dimen name="font_favorite_number">14sp</dimen>
     <dimen name="spacing_action_icons">8dp</dimen>
     <dimen name="width_actions">128dp</dimen>
-    <dimen name="network_menu_min_height">300dp</dimen>
     <dimen name="network_menu_vertical_offset">-144dp</dimen>
     <dimen name="network_menu_width">280dp</dimen>
     <dimen name="network_menu_right_margin">30dp</dimen>

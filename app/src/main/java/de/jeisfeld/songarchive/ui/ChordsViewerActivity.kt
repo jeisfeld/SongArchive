@@ -83,6 +83,7 @@ import de.jeisfeld.songarchive.db.Song
 import de.jeisfeld.songarchive.network.DisplayStyle
 import de.jeisfeld.songarchive.network.EXTRA_CHORD_MARKUP
 import de.jeisfeld.songarchive.network.EXTRA_CHORD_TRANSPOSITION
+import de.jeisfeld.songarchive.network.EXTRA_TRANSPOSE_CAPO
 import de.jeisfeld.songarchive.network.PeerConnectionViewModel
 import de.jeisfeld.songarchive.network.chordCapoExtra
 import de.jeisfeld.songarchive.ui.theme.AppTheme
@@ -160,6 +161,7 @@ class ChordsViewerActivity : AppCompatActivity() {
     ) {
         val imageSource = findChordsImage(this, song?.tabfilename)
         val sheet = resolveChordSheet(intent.getStringExtra(EXTRA_CHORD_MARKUP), song?.chordmarkup, imageSource)
+        val transposeCapo = displayStyle == DisplayStyle.REMOTE_DEFAULT && intent.getBooleanExtra(EXTRA_TRANSPOSE_CAPO, false)
         if (sheet == null && imageSource == null) {
             finish()
             return
@@ -186,6 +188,7 @@ class ChordsViewerActivity : AppCompatActivity() {
                     song, sheet, imageSource, displayStyle, meanings,
                     initialTransposition = favoriteEntry?.chordTransposition ?: intent.getIntExtra(EXTRA_CHORD_TRANSPOSITION, 0),
                     initialCapo = favoriteEntry?.chordCapo ?: intent.chordCapoExtra(),
+                    transposeCapo = transposeCapo,
                     audioQueue = intent.getStringArrayListExtra(EXTRA_AUDIO_QUEUE).orEmpty(),
                     onLandscapeSheet = { wide -> setSheetOrientation(if (wide) true else null) },
                     onTranspositionChange = { semitones ->
@@ -249,6 +252,7 @@ private fun ChordsViewerScreen(
     meanings: List<Meaning>,
     initialTransposition: Int,
     initialCapo: Int?,
+    transposeCapo: Boolean,
     audioQueue: List<String>,
     onLandscapeSheet: (Boolean) -> Unit,
     onTranspositionChange: (Int) -> Unit,
@@ -259,7 +263,9 @@ private fun ChordsViewerScreen(
     var showButtons by rememberSaveable(displayStyle) { mutableStateOf(displayStyle == DisplayStyle.STANDARD) }
     var semitones by rememberSaveable(song?.id, initialTransposition) { mutableIntStateOf(initialTransposition) }
     var capo by rememberSaveable(song?.id, initialCapo) { mutableStateOf(initialCapo) }
-    val displayedSheet = remember(sheet, semitones) { sheet?.transpose(semitones) }
+    val capoOffset = if (transposeCapo && sheet != null) sheet.headingDetails.capoOffset(capo) else 0
+    val totalTransposition = semitones + capoOffset
+    val displayedSheet = remember(sheet, totalTransposition) { sheet?.transpose(totalTransposition) }
     val contentInsets = if (sheet != null) Modifier.windowInsetsPadding(WindowInsets.displayCutout) else Modifier
     val updateTransposition: (Int) -> Unit = {
         semitones = it
@@ -280,7 +286,12 @@ private fun ChordsViewerScreen(
         ) {
             if (displayedSheet != null) {
                 ChordSheetContent(
-                    displayedSheet, showButtons, displayStyle == DisplayStyle.REMOTE_DEFAULT, capo, onLandscapeSheet
+                    sourceSheet = displayedSheet,
+                    showControls = showButtons,
+                    showCapo = !transposeCapo,
+                    showCapoInFocus = !transposeCapo && displayStyle == DisplayStyle.REMOTE_DEFAULT,
+                    capoOverride = capo,
+                    onLandscapeSheet = onLandscapeSheet
                 ) {
                     capo = it
                     onCapoChange(it)
@@ -308,7 +319,8 @@ private fun ChordsViewerScreen(
                     beforePlayback = if (sheet != null) {
                         {
                             ChordTransposeControls(
-                                semitones,
+                                totalTransposition,
+                                capoOffset = capoOffset,
                                 onReset = { updateTransposition(0) },
                                 onStep = { updateTransposition(cycleChordTranspose(semitones, it)) }
                             )
@@ -328,15 +340,17 @@ private fun ChordsViewerScreen(
 }
 
 @Composable
-private fun ChordTransposeControls(semitones: Int, onReset: () -> Unit, onStep: (Int) -> Unit) {
+private fun ChordTransposeControls(semitones: Int, capoOffset: Int, onReset: () -> Unit, onStep: (Int) -> Unit) {
     fun formatAmount(value: Int) = if (value > 0) "+$value" else value.toString()
     val amount = formatAmount(semitones)
     val description = stringResource(R.string.chord_transposition, amount)
     val resetLabel = stringResource(R.string.reset_chord_transposition)
     val labelStyle = LocalTextStyle.current
     val measurer = rememberTextMeasurer()
-    val maxLabelWidth = remember(measurer, labelStyle) {
-        CHORD_TRANSPOSITION_RANGE.maxOf { measurer.measure(formatAmount(it), style = labelStyle, maxLines = 1).size.width }
+    val maxLabelWidth = remember(measurer, labelStyle, capoOffset) {
+        CHORD_TRANSPOSITION_RANGE.maxOf {
+            measurer.measure(formatAmount(it + capoOffset), style = labelStyle, maxLines = 1).size.width
+        }
     }
     val labelWidth = with(LocalDensity.current) { maxLabelWidth.toDp() }
     val arrowInset = dimensionResource(R.dimen.chord_transpose_arrow_inset)

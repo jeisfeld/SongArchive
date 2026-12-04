@@ -14,6 +14,7 @@ import de.jeisfeld.songarchive.db.FavoriteListSong
 internal const val EXTRA_CHORD_MARKUP = "CHORD_MARKUP"
 internal const val EXTRA_CHORD_TRANSPOSITION = "CHORD_TRANSPOSITION"
 internal const val EXTRA_CHORD_CAPO = "CHORD_CAPO"
+internal const val EXTRA_TRANSPOSE_CAPO = "TRANSPOSE_CAPO"
 
 internal fun Intent.chordCapoExtra(): Int? =
     getIntExtra(EXTRA_CHORD_CAPO, -1).takeIf { it in CHORD_CAPO_RANGE }

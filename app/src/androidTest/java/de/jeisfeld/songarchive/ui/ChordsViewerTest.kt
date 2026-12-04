@@ -27,6 +27,7 @@ import de.jeisfeld.songarchive.network.DisplayStyle
 import de.jeisfeld.songarchive.network.EXTRA_CHORD_CAPO
 import de.jeisfeld.songarchive.network.EXTRA_CHORD_MARKUP
 import de.jeisfeld.songarchive.network.EXTRA_CHORD_TRANSPOSITION
+import de.jeisfeld.songarchive.network.EXTRA_TRANSPOSE_CAPO
 import de.jeisfeld.songarchive.ui.favoritelists.FavoriteListSongsActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -133,6 +134,43 @@ class ChordsViewerTest {
     }
 
     @Test
+    fun noCapoReceiverShowsTheCombinedTranspositionAndHidesTheCapo() {
+        openSheet(DisplayStyle.REMOTE_DEFAULT, semitones = -1, capo = 3, transposeCapo = true).use {
+            compose.onNodeWithText("Capo 3").assertDoesNotExist()
+            compose.onNodeWithText("Bm").assertIsDisplayed().performTouchInput { click() }
+            compose.onNodeWithText("Capo 3").assertDoesNotExist()
+            compose.onNodeWithContentDescription(context.getString(R.string.chord_transposition, "+2"))
+                .assertIsDisplayed()
+                .performClick()
+            compose.onNodeWithText("Cm").assertIsDisplayed()
+            compose.onNodeWithContentDescription(context.getString(R.string.chord_transposition, "+3")).assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun noCapoReceiverUsesTheSheetDefaultAndHonorsAnExplicitZero() {
+        openSheet(DisplayStyle.REMOTE_DEFAULT, semitones = -1, transposeCapo = true).use {
+            compose.onNodeWithText("Bbm").assertIsDisplayed()
+            compose.onNodeWithText("Capo 2").assertDoesNotExist()
+        }
+        openSheet(DisplayStyle.REMOTE_DEFAULT, capo = 0, transposeCapo = true).use {
+            compose.onNodeWithText("Am").assertIsDisplayed()
+            compose.onNodeWithText("Capo 0").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun noCapoReceiverShowsLargeOffsetsAndStepsFromThem() {
+        openSheet(DisplayStyle.REMOTE_DEFAULT, semitones = 6, capo = 20, transposeCapo = true).use {
+            compose.onNodeWithText("Bm").performTouchInput { click() }
+            compose.onNodeWithContentDescription(context.getString(R.string.chord_transposition, "+26")).assertIsDisplayed()
+            compose.onNodeWithContentDescription(context.getString(R.string.transpose_down)).performClick()
+            compose.onNodeWithText("Bbm").assertIsDisplayed()
+            compose.onNodeWithContentDescription(context.getString(R.string.chord_transposition, "+25")).assertIsDisplayed()
+        }
+    }
+
+    @Test
     fun editingChordsFromFavoritesImmediatelySavesOnlyThatEntry() {
         val songId = "Y-test-${UUID.randomUUID()}"
         val song = Song(
@@ -207,13 +245,14 @@ class ChordsViewerTest {
         """{"version":1,"title":"Rehearsal","details":["Capo 2"],"lines":[{"kind":"chords","runs":[{"text":"Am"}]}]}"""
 
     private fun openSheet(
-        style: DisplayStyle, semitones: Int = 0, songId: String? = null, capo: Int? = null
+        style: DisplayStyle, semitones: Int = 0, songId: String? = null, capo: Int? = null, transposeCapo: Boolean = false
     ): ActivityScenario<ChordsViewerActivity> {
         val intent = Intent(context, ChordsViewerActivity::class.java).apply {
             putExtra("STYLE", style)
             if (songId != null) putExtra("SONG_ID", songId)
             putExtra(EXTRA_CHORD_TRANSPOSITION, semitones)
             if (capo != null) putExtra(EXTRA_CHORD_CAPO, capo)
+            if (transposeCapo) putExtra(EXTRA_TRANSPOSE_CAPO, true)
             putExtra(EXTRA_CHORD_MARKUP, markup)
         }
         return ActivityScenario.launch(intent)

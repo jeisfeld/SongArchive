@@ -149,13 +149,7 @@ fun MainDropdownMenu(
                                     defaultMode == DefaultNetworkConnection.SERVER -> PeerConnectionMode.SERVER
                                     else -> PeerConnectionMode.CLIENT
                                 }
-                                val clientMode = when (defaultMode) {
-                                    DefaultNetworkConnection.CLIENT_LYRICS_BW -> ClientMode.LYRICS_BW
-                                    DefaultNetworkConnection.CLIENT_LYRICS_WB -> ClientMode.LYRICS_WB
-                                    DefaultNetworkConnection.CLIENT_CHORDS -> ClientMode.CHORDS
-                                    else -> ClientMode.LYRICS_BS
-                                }
-                                onNetworkConnectionRequested(networkMode, clientMode)
+                                onNetworkConnectionRequested(networkMode, defaultMode.clientMode)
                             }
                         },
                         onLongClick = { showNetworkMenu = true }

@@ -48,6 +48,7 @@ import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.Role
 import de.jeisfeld.songarchive.R
+import de.jeisfeld.songarchive.network.DefaultNetworkConnection
 import de.jeisfeld.songarchive.audio.AudioInterruptionMode
 import de.jeisfeld.songarchive.audio.AudioSyncStatus
 import de.jeisfeld.songarchive.audio.OfflineAudio
@@ -151,10 +152,10 @@ fun SettingsScreen(viewModel: SettingsViewModel, onClose: () -> Unit) {
 
             Spacer(modifier = Modifier.padding(dimensionResource(id = R.dimen.spacing_small)))
 
-            val connectionOptions = listOf(0, 1, 2, 3, 4, 5)
             val connectionTexts = stringArrayResource(id = R.array.default_connection_options)
             var showConnectionDialog by remember { mutableStateOf(false) }
-            val selectedConnectionText = connectionTexts[selectedDefaultConnection]
+            val selectedConnection = DefaultNetworkConnection.fromId(selectedDefaultConnection)
+            val selectedConnectionText = connectionTexts[selectedConnection.id]
 
             TextButton(onClick = { showConnectionDialog = true }) {
                 Text(stringResource(id = R.string.default_network_connection) + ": " + selectedConnectionText)
@@ -165,21 +166,21 @@ fun SettingsScreen(viewModel: SettingsViewModel, onClose: () -> Unit) {
                     onDismissRequest = { showConnectionDialog = false },
                     title = { Text(stringResource(id = R.string.default_network_connection)) },
                     text = {
-                        Column {
-                            connectionOptions.forEach { option ->
+                        Column(Modifier.verticalScroll(rememberScrollState())) {
+                            DefaultNetworkConnection.entries.forEach { option ->
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable {
-                                            viewModel.setDefaultNetworkConnection(option)
+                                            viewModel.setDefaultNetworkConnection(option.id)
                                             showConnectionDialog = false
                                         }
                                 ) {
                                     RadioButton(
-                                        selected = selectedDefaultConnection == option,
+                                        selected = selectedConnection == option,
                                         onClick = {
-                                            viewModel.setDefaultNetworkConnection(option)
+                                            viewModel.setDefaultNetworkConnection(option.id)
                                             showConnectionDialog = false
                                         },
                                         colors = RadioButtonDefaults.colors(
@@ -188,7 +189,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onClose: () -> Unit) {
                                         )
                                     )
                                     Text(
-                                        text = connectionTexts[option],
+                                        text = connectionTexts[option.id],
                                         modifier = Modifier.padding(start = dimensionResource(id = R.dimen.spacing_medium)),
                                         color = AppColors.TextColor
                                     )

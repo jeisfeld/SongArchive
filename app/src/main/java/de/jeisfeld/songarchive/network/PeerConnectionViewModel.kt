@@ -50,7 +50,11 @@ enum class ClientMode {
     LYRICS_BW,
     LYRICS_BS,
     LYRICS_WB,
-    CHORDS
+    CHORDS,
+    CHORDS_NO_CAPO;
+
+    val showsChords: Boolean
+        get() = this == CHORDS || this == CHORDS_NO_CAPO
 }
 
 enum class PeerConnectionAction {

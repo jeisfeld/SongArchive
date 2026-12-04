@@ -266,7 +266,7 @@ fun LyricsViewerScreen(
                 ClientMode.LYRICS_WB -> Color.Black
                 ClientMode.LYRICS_BW -> Color.White
                 ClientMode.LYRICS_BS -> AppColors.Background
-                ClientMode.CHORDS -> Color.White
+                ClientMode.CHORDS, ClientMode.CHORDS_NO_CAPO -> Color.White
             }
         }
     ) {
@@ -315,9 +315,8 @@ fun LyricsViewerScreen(
                                 DisplayStyle.REMOTE_BLACK -> Color.Black
                                 DisplayStyle.REMOTE_DEFAULT -> when (PeerConnectionViewModel.clientMode) {
                                     ClientMode.LYRICS_BS -> AppColors.TextColor
-                                    ClientMode.LYRICS_BW -> Color.Black
+                                    ClientMode.LYRICS_BW, ClientMode.CHORDS, ClientMode.CHORDS_NO_CAPO -> Color.Black
                                     ClientMode.LYRICS_WB -> Color.White
-                                    ClientMode.CHORDS -> Color.Black
                                 }
                             },
                             textAlign = textAlign

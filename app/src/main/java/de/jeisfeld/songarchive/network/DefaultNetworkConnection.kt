@@ -1,16 +1,17 @@
 package de.jeisfeld.songarchive.network
 
-enum class DefaultNetworkConnection(val id: Int) {
+enum class DefaultNetworkConnection(val id: Int, val clientMode: ClientMode = ClientMode.LYRICS_BS) {
     NONE(0),
     SERVER(1),
     CLIENT_LYRICS_BS(2),
-    CLIENT_LYRICS_BW(3),
-    CLIENT_LYRICS_WB(4),
-    CLIENT_CHORDS(5);
+    CLIENT_LYRICS_BW(3, ClientMode.LYRICS_BW),
+    CLIENT_LYRICS_WB(4, ClientMode.LYRICS_WB),
+    CLIENT_CHORDS(5, ClientMode.CHORDS),
+    CLIENT_CHORDS_NO_CAPO(6, ClientMode.CHORDS_NO_CAPO);
 
     companion object {
         fun fromId(id: Int): DefaultNetworkConnection {
-            return values().find { it.id == id } ?: NONE
+            return entries.find { it.id == id } ?: NONE
         }
     }
 }

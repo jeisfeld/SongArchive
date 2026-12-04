@@ -194,30 +194,27 @@ class NearbyConnectionHandler(private val context: Context) : PeerConnectionHand
     }
 
     private fun processCommand(message: Message) {
-        when (NetworkCommand.valueOf(message.command)) {
+        when (val command = NetworkCommand.valueOf(message.command)) {
             NetworkCommand.DISPLAY_SONG, NetworkCommand.DISPLAY_CHORDS, NetworkCommand.DISPLAY_TEXT, NetworkCommand.DISPLAY_LYRICS -> {
                 val songId = message.params?.get("songId") ?: ""
                 val style = message.params?.get("style")?.let { DisplayStyle.valueOf(it) } ?: return
-                if (PeerConnectionViewModel.clientMode == ClientMode.CHORDS && style == DisplayStyle.REMOTE_BLACK) return
-                if (PeerConnectionViewModel.clientMode == ClientMode.CHORDS && NetworkCommand.valueOf(message.command) == NetworkCommand.DISPLAY_LYRICS) return
-                if (PeerConnectionViewModel.clientMode != ClientMode.CHORDS && NetworkCommand.valueOf(message.command) == NetworkCommand.DISPLAY_CHORDS) return
+                val clientMode = PeerConnectionViewModel.clientMode
+                if (clientMode.showsChords && (style == DisplayStyle.REMOTE_BLACK || command == NetworkCommand.DISPLAY_LYRICS)) return
+                if (!clientMode.showsChords && command == NetworkCommand.DISPLAY_CHORDS) return
+                val showChordSheet = clientMode.showsChords && songId.isNotEmpty()
                 val lyrics = message.params.get("lyrics") ?: ""
                 val lyricsShort = message.params.get("lyricsShort") ?: ""
                 val intent = Intent().apply {
-                    setClass(
-                        context, when (PeerConnectionViewModel.clientMode) {
-                            ClientMode.LYRICS_BS, ClientMode.LYRICS_BW, ClientMode.LYRICS_WB -> LyricsViewerActivity::class.java
-                            ClientMode.CHORDS -> if (songId.isEmpty()) LyricsViewerActivity::class.java else ChordsViewerActivity::class.java
-                        }
-                    )
+                    setClass(context, if (showChordSheet) ChordsViewerActivity::class.java else LyricsViewerActivity::class.java)
                     putExtra("STYLE", style)
                     if (songId.isNotEmpty()) putExtra("SONG_ID", songId)
                     if (lyrics.isNotEmpty()) putExtra("LYRICS", lyrics)
                     if (lyricsShort.isNotEmpty()) putExtra("LYRICS_SHORT", lyricsShort)
-                    if (PeerConnectionViewModel.clientMode == ClientMode.CHORDS && songId.isNotEmpty()) {
+                    if (showChordSheet) {
                         putExtra(EXTRA_CHORD_MARKUP, message.params[NearbyMessageCodec.CHORD_MARKUP])
                         putExtra(EXTRA_CHORD_TRANSPOSITION, NearbyMessageCodec.chordTransposition(message.params))
                         NearbyMessageCodec.chordCapo(message.params)?.let { putExtra(EXTRA_CHORD_CAPO, it) }
+                        putExtra(EXTRA_TRANSPOSE_CAPO, clientMode == ClientMode.CHORDS_NO_CAPO)
                     }
                     addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)
                 }

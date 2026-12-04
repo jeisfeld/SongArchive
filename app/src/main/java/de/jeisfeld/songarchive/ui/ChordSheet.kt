@@ -165,12 +165,23 @@ internal data class ChordSheetHeadingDetails(val credits: List<AnnotatedString>,
         if (override == null) return this
         return copy(capo = listOf(first.replaceFirst(capoNumber, override.toString())) + capo.drop(1))
     }
+
+    fun capoOffset(capoOverride: Int?): Int =
+        (capoOverride ?: defaultCapo).takeIf { it in CHORD_CAPO_RANGE } ?: 0
+
+    fun withoutCapo(): ChordSheetHeadingDetails {
+        val prefixes = capo.mapNotNull { label ->
+            val prefix = capoDetail.matchEntire(label)?.groupValues?.get(2)?.trim()?.trimEnd(',')
+            prefix?.takeIf { it.isNotBlank() }?.let { AnnotatedString(it) }
+        }
+        return copy(credits = credits + prefixes, capo = emptyList())
+    }
 }
 
 private val capoNumber = Regex("""\d+$""")
 
 private val capoDetail = Regex(
-    """^((?:drop-d,\s*|\(?[\d¾:/]+\)?\s*)?capo\s*\d+)\b\s*(.*)$""",
+    """^((drop-d,\s*|\(?[\d¾:/]+\)?\s*)?capo\s*\d+)\b\s*(.*)$""",
     RegexOption.IGNORE_CASE
 )
 
@@ -183,7 +194,7 @@ internal fun chordSheetHeadingDetails(details: List<AnnotatedString>): ChordShee
             credits.add(detail)
         } else {
             capo.add(match.groupValues[1])
-            val trailingText = match.groups[2]
+            val trailingText = match.groups[3]
             if (trailingText != null && trailingText.value.isNotEmpty()) {
                 credits.add(detail.subSequence(trailingText.range.first, detail.length))
             }
@@ -263,6 +274,7 @@ private fun AnnotatedString.withoutComments(tag: String): AnnotatedString {
 internal fun ChordSheetContent(
     sourceSheet: ChordSheet,
     showControls: Boolean,
+    showCapo: Boolean,
     showCapoInFocus: Boolean,
     capoOverride: Int?,
     onLandscapeSheet: (Boolean) -> Unit,
@@ -270,8 +282,9 @@ internal fun ChordSheetContent(
 ) {
     val capo = capoOverride ?: sourceSheet.headingDetails.defaultCapo
     val capoLabel = stringResource(R.string.chord_capo, capo)
-    val sheet = remember(sourceSheet, capoOverride, capoLabel) {
-        sourceSheet.copy(headingDetails = sourceSheet.headingDetails.withDisplayedCapo(capoOverride, capoLabel))
+    val sheet = remember(sourceSheet, capoOverride, capoLabel, showCapo) {
+        val heading = sourceSheet.headingDetails
+        sourceSheet.copy(headingDetails = if (showCapo) heading.withDisplayedCapo(capoOverride, capoLabel) else heading.withoutCapo())
     }
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
@@ -336,7 +349,7 @@ internal fun ChordSheetContent(
             key(showControls) {
                 PannableChordSheet(
                     displayedSheet, fittedWidth.toDp(), fittedScale, landscapeHeight, fittedArea,
-                    capoMenu = if (showControls || showCapoInFocus) {
+                    capoMenu = if (showCapo && (showControls || showCapoInFocus)) {
                         { expanded, onDismiss -> ChordCapoMenu(expanded, onDismiss, capo, capoOverride != null, onCapoChange) }
                     } else null
                 )
