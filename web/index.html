@@ -34,6 +34,14 @@
 				oninput="toggleClearButton()" onkeyup="searchSongs()">
 			<button id="clearButton" onclick="clearSearch()">✕</button>
 		</div>
+		<section id="favorite-list-view" hidden aria-labelledby="favorite-list-heading">
+			<h1 id="favorite-list-heading"></h1>
+			<div class="favorite-list-links">
+				<a id="favorite-list-import" hidden></a>
+				<a id="favorite-list-browse" href="/"></a>
+			</div>
+			<p id="favorite-list-status" role="status" hidden></p>
+		</section>
 
 		<div id="audio-player-section" class="audio-player-section hidden">
 			<div id="audio-player"></div>
@@ -87,6 +95,7 @@
 
 	<script src="/js/chord-sheet.js"></script>
 	<script src="/js/chord-transpose.js"></script>
+	<script src="/js/favorite-list.js"></script>
 	<script src="/js/songbook.js"></script>
 </body>
 </html>

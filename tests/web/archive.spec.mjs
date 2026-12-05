@@ -61,6 +61,53 @@ test('PHP search ranks text, keeps requested ID order and groups meanings', asyn
     expect((await search(request, '0012a'))[0]).toEqual(requested[1]);
 });
 
+test('a favorite list link displays a snapshot and opens the stored chord settings', async ({ page }) => {
+    const name = 'Lieder für Zürich & Freunde';
+    const customTitle = 'Morgen <leise>';
+    const payload = {
+        v: 1, name, ordered: true,
+        entries: [['0010'], ['Y001'], ['0012a', customTitle, 2, 0], ['X001'], ['9999']]
+    };
+    const token = Buffer.from(JSON.stringify(payload)).toString('base64url');
+    const queries = [];
+    page.on('request', request => {
+        const url = new URL(request.url());
+        if (url.pathname === '/search.php') queries.push(url.searchParams.get('q'));
+    });
+    await page.goto(`/#favorites=${token}`);
+    await expect(page.getByRole('heading', { name })).toBeVisible();
+    await expect(page.locator('#results tr td:first-child')).toHaveText(['0010', 'Y001', '0012a', 'X001', '9999']);
+    await expect(page.locator('#results tr td:nth-child(2)')).toHaveText(['Morning Light', 'Y001', customTitle, 'X001', '9999']);
+    await expect(page.getByText('Unavailable in the public archive')).toHaveCount(3);
+    await expect(page.getByRole('link', { name: 'Import in Android app' }))
+        .toHaveAttribute('href', `songarchive://favorites/import#${token}`);
+    expect(queries).toEqual(['0010,0012a,9999']);
+
+    const song = page.getByRole('row').filter({ hasText: customTitle });
+    await song.getByAltText('View Lyrics').click();
+    await expect(page.locator('#lyrics-content')).toContainText('Morning river');
+    await page.keyboard.press('Escape');
+    await song.getByRole('button', { name: 'View chords' }).click();
+    await expect(page.locator('.chord-transpose-reset')).toHaveText('+2');
+    await expect(page.locator('.chord-sheet-capo')).toHaveText('¾Capo 0');
+    await expect(page.locator('.chord-sheet-chords .chord-sheet-main')).toHaveText('Bm A');
+    await page.keyboard.press('Escape');
+
+    await page.getByRole('link', { name: 'Browse the archive' }).click();
+    await expect(resultIds(page)).toHaveText(publicSongIds);
+    await page.goBack();
+    await expect(page.getByRole('heading', { name })).toBeVisible();
+});
+
+test('a broken favorite list link shows an error without running an archive search', async ({ page }) => {
+    const queries = [];
+    page.on('request', request => { if (new URL(request.url()).pathname === '/search.php') queries.push(request.url()); });
+    await page.goto('/#favorites=broken');
+    await expect(page.getByRole('status')).toHaveText('This favorite list link is invalid or incomplete.');
+    await expect(page.getByRole('link', { name: 'Import in Android app' })).toBeHidden();
+    expect(queries).toHaveLength(0);
+});
+
 test('lyrics offer numbered pages and a return to the full song', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 700 });
     await page.goto('/?q=0012a');

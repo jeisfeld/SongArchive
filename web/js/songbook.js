@@ -3,6 +3,7 @@ let searchTimeout = null;
 let currentSong = null;
 let lastSearchResults = [];
 let chordSheetResizeObserver;
+let favoriteListActive = false;
 
 function getAdminModule() {
 	if (typeof window === "undefined") {
@@ -23,6 +24,14 @@ function isAdminView() {
 function songSearchUrl(query) {
 	const path = isAdminView() ? "/admin/search.php" : "/search.php";
 	return path + "?q=" + encodeURIComponent(query);
+}
+
+async function fetchSongs(query, signal) {
+	const body = new URLSearchParams();
+	if (isAdminView()) body.set("include_hidden", "1");
+	const response = await fetch(songSearchUrl(query), { method: "POST", body, signal });
+	if (!response.ok) throw new Error("Song search failed");
+	return response.json();
 }
 
 function searchSongs(inputquery = null) {
@@ -52,18 +61,7 @@ async function performSearch(query) {
 	const signal = searchAbortController.signal;
 
 	try {
-		const requestBody = new URLSearchParams();
-		if (isAdminView()) {
-			requestBody.set("include_hidden", "1");
-		}
-
-		let response = await fetch(songSearchUrl(query), {
-			method: "POST",
-			body: requestBody,
-			signal
-		});
-		let songs = await response.json();
-		displayResult(songs);
+		displayResult(await fetchSongs(query, signal));
 	}
 	catch (err) {
 		if (err.name === "AbortError") {
@@ -80,24 +78,28 @@ function displayResult(songs) {
 	let displaySongs = lastSearchResults;
 	const hasCurrentSong = currentSong && lastSearchResults.some(song => song.id === currentSong.id);
 
-	if (currentSong && !hasCurrentSong) {
+	if (currentSong && !hasCurrentSong && !favoriteListActive) {
 		displaySongs = [currentSong, ...lastSearchResults];
 	}
 
 	let tableHTML = "";
 	displaySongs.forEach((song, index) => {
+		const language = texts[userLang];
+		if (song.unavailable) {
+			tableHTML += `<tr><td>${song.id}</td><td data-favorite-title="${index}"></td>
+				<td class="author-col"></td><td>${language.favoriteSongUnavailable}</td></tr>`;
+			return;
+		}
 		const adminModule = getAdminModule();
 		const adminActions = adminModule && typeof adminModule.renderActionButtons === "function"
 			? adminModule.renderActionButtons(song)
 			: "";
 		const isCurrentSong = currentSong && song.id === currentSong.id;
 		const hasChordMarkup = Number(song.has_chordmarkup) === 1;
-		const language = texts[userLang];
-
 		tableHTML += `
                         <tr class="${isCurrentSong ? "playing-row" : ""}">
                                 <td><a href="/?q=${song.id}" class="unformatted-link" target="_blank">${song.id}</a></td>
-                                <td>${song.title}</td>
+                                <td ${song.favoriteEntry?.customTitle ? `data-favorite-title="${index}"` : ""}>${song.title}</td>
                                 <td class="author-col">${formatAuthors(song.author || "")}</td>
                                 <td class="actions">
                                         <div class="actions-container">
@@ -127,6 +129,10 @@ function displayResult(songs) {
 
 	const results = document.getElementById("results");
 	results.innerHTML = tableHTML;
+	results.querySelectorAll("[data-favorite-title]").forEach(cell => {
+		const song = displaySongs[Number(cell.dataset.favoriteTitle)];
+		cell.textContent = song.favoriteEntry.customTitle || song.id;
+	});
 	results.querySelectorAll("[data-chord-index]").forEach(button => {
 		button.addEventListener("click", () => {
 			showChords(displaySongs[Number(button.dataset.chordIndex)]);
@@ -647,14 +653,15 @@ async function showChords(song) {
 		}
 		if (!status.isConnected) return;
 		const sheet = JSON.parse(details?.chordmarkup);
-		const viewport = renderChordSheet(sheet, {
-			importNotice: isAdminView() ? texts[userLang].chordParagraphsMissing : ""
-		});
+		const initialTransposition = song.favoriteEntry?.transposition ?? 0;
+		const options = {
+			importNotice: isAdminView() ? texts[userLang].chordParagraphsMissing : "",
+			capoOverride: song.favoriteEntry?.capo ?? null
+		};
+		const viewport = renderChordSheet(transposeChordSheet(sheet, initialTransposition), options);
 		let displayed = viewport;
 		const controls = createChordTransposeControls(semitones => {
-			const next = renderChordSheet(transposeChordSheet(sheet, semitones), {
-				importNotice: isAdminView() ? texts[userLang].chordParagraphsMissing : ""
-			});
+			const next = renderChordSheet(transposeChordSheet(sheet, semitones), options);
 			const initialZoom = chordSheetResizeObserver.getZoom();
 			const { scrollLeft, scrollTop } = displayed;
 			chordSheetResizeObserver.disconnect();
@@ -662,7 +669,7 @@ async function showChords(song) {
 			displayed = next;
 			chordSheetResizeObserver = fitChordSheet(popup, displayed, { initialZoom, allowFocusMode: true });
 			displayed.scrollTo(scrollLeft, scrollTop);
-		});
+		}, initialTransposition);
 		addMeaningsButton(controls, meanings);
 		body.replaceChildren(viewport, controls);
 		chordSheetResizeObserver?.disconnect();
@@ -678,7 +685,7 @@ async function showChords(song) {
 	}
 }
 
-function createChordTransposeControls(onTranspose) {
+function createChordTransposeControls(onTranspose, initialTransposition = 0) {
 	const labels = texts[userLang];
 	const controls = document.createElement("div");
 	controls.className = "viewer-toolbar chord-transpose-controls";
@@ -691,7 +698,7 @@ function createChordTransposeControls(onTranspose) {
 	reset.title = labels.resetTransposition;
 	reset.setAttribute("aria-live", "polite");
 
-	let semitones = 0;
+	let semitones = initialTransposition;
 	function updateLabel() {
 		const amount = semitones > 0 ? `+${semitones}` : String(semitones);
 		reset.textContent = amount;
@@ -863,17 +870,77 @@ function getQueryParam(param) {
 	return urlParams.get(param) || "";
 }
 
-document.addEventListener("DOMContentLoaded", function() {
-	let query = getQueryParam("q"); // Get search term from URL
-	if (query) {
-		document.getElementById("searchBox").value = query; // Set search box value
-		toggleClearButton();
-		performSearch(query); // Run search with parameter
-	} else {
-		toggleClearButton();
-		performSearch("*"); // Default: Load full list
+async function showFavoriteList(token) {
+	clearTimeout(searchTimeout);
+	searchAbortController.abort();
+	searchAbortController = new AbortController();
+	const { signal } = searchAbortController;
+	const labels = texts[userLang];
+	const view = document.getElementById("favorite-list-view");
+	const heading = document.getElementById("favorite-list-heading");
+	const importLink = document.getElementById("favorite-list-import");
+	const status = document.getElementById("favorite-list-status");
+	const list = decodeFavoriteList(token);
+	view.hidden = false;
+	heading.textContent = list?.name ?? labels.favoriteList;
+	document.title = `${heading.textContent} – ${labels.heilsamelieder}`;
+	document.getElementById("favorite-list-browse").textContent = labels.browseArchive;
+	importLink.textContent = labels.importFavoriteList;
+	importLink.hidden = !list;
+	if (list) importLink.href = `songarchive://favorites/import#${token}`;
+	else importLink.removeAttribute("href");
+	displayResult([]);
+	status.hidden = false;
+	if (!list?.entries.length) {
+		status.textContent = list ? labels.emptyFavoriteList : labels.invalidFavoriteList;
+		return;
 	}
-});
+	status.textContent = labels.favoriteListLoading;
+	try {
+		const publicIds = list.entries.map(entry => entry.id).filter(id => /^[0-9][0-9]{3}[A-Za-z]?$/.test(id));
+		const songs = new Map();
+		for (let index = 0; index < publicIds.length; index += 50) {
+			const catalog = await fetchSongs(publicIds.slice(index, index + 50).join(","), signal);
+			for (const song of catalog) songs.set(song.id, song);
+		}
+		if (signal.aborted) return;
+		displayResult(list.entries.map(entry => ({
+			id: entry.id,
+			...songs.get(entry.id),
+			favoriteEntry: entry,
+			unavailable: !songs.has(entry.id)
+		})));
+		status.hidden = true;
+	} catch {
+		if (!signal.aborted) status.textContent = labels.favoriteListUnavailable;
+	}
+}
+
+function showArchivePage() {
+	const favoriteView = document.getElementById("favorite-list-view");
+	if (favoriteView) {
+		const prefix = "#favorites=";
+		favoriteListActive = window.location.hash.startsWith(prefix);
+		document.querySelector(".search-container").hidden = favoriteListActive;
+		if (favoriteListActive) {
+			showFavoriteList(window.location.hash.slice(prefix.length));
+			return;
+		}
+		favoriteView.hidden = true;
+		document.title = texts[userLang].heilsamelieder;
+	}
+	let query = getQueryParam("q"); // Get search term from URL
+	document.getElementById("searchBox").value = query;
+	toggleClearButton();
+	performSearch(query || "*");
+}
+
+document.addEventListener("DOMContentLoaded", showArchivePage);
+if (document.getElementById("favorite-list-view")) {
+	window.addEventListener("hashchange", () => {
+		if (favoriteListActive || window.location.hash.startsWith("#favorites=")) showArchivePage();
+	});
+}
 
 
 // Define the text for English and German versions.
@@ -899,7 +966,15 @@ const texts = {
 		transposeFifthUp: "Transpose up a fifth (7 semitones)",
 		chordParagraphsMissing: "This import has no paragraph markers for some additional text. Reimport the song from Word to restore the spacing.",
 		chordsLoading: "Loading chords…",
-		chordsUnavailable: "Chords are unavailable."
+		chordsUnavailable: "Chords are unavailable.",
+		favoriteList: "Favorite list",
+		importFavoriteList: "Import in Android app",
+		browseArchive: "Browse the archive",
+		emptyFavoriteList: "This list is empty.",
+		invalidFavoriteList: "This favorite list link is invalid or incomplete.",
+		favoriteListLoading: "Loading songs…",
+		favoriteListUnavailable: "The archive could not load these songs.",
+		favoriteSongUnavailable: "Unavailable in the public archive"
 	},
 	de: {
 		title: "Titel",
@@ -922,7 +997,15 @@ const texts = {
 		transposeFifthUp: "Um eine Quinte höher transponieren (7 Halbtöne)",
 		chordParagraphsMissing: "In diesem Import fehlen Absatzmarken für Zusatztext. Importiere das Lied erneut aus Word, um die Abstände wiederherzustellen.",
 		chordsLoading: "Akkorde werden geladen …",
-		chordsUnavailable: "Akkorde sind nicht verfügbar."
+		chordsUnavailable: "Akkorde sind nicht verfügbar.",
+		favoriteList: "Favoritenliste",
+		importFavoriteList: "In Android-App importieren",
+		browseArchive: "Archiv durchsuchen",
+		emptyFavoriteList: "Diese Liste ist leer.",
+		invalidFavoriteList: "Dieser Favoritenlisten-Link ist ungültig oder unvollständig.",
+		favoriteListLoading: "Lieder werden geladen …",
+		favoriteListUnavailable: "Diese Lieder konnten nicht geladen werden.",
+		favoriteSongUnavailable: "Im öffentlichen Archiv nicht verfügbar"
 	}
 };
 

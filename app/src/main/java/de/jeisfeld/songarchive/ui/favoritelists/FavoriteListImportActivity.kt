@@ -3,6 +3,8 @@ package de.jeisfeld.songarchive.ui.favoritelists
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.lifecycle.ViewModelProvider
 import de.jeisfeld.songarchive.db.FavoriteListViewModel
 import de.jeisfeld.songarchive.ui.theme.AppTheme
@@ -18,6 +20,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.Modifier
 import de.jeisfeld.songarchive.R
 import de.jeisfeld.songarchive.db.FavoriteListEntryInput
 import de.jeisfeld.songarchive.network.NearbyMessageCodec
@@ -25,29 +28,42 @@ import de.jeisfeld.songarchive.network.NearbyMessageCodec
 class FavoriteListImportActivity: AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val listName = intent.getStringExtra("LIST_NAME") ?: ""
-        val songIds = intent.getStringExtra("SONG_IDS")?.takeIf { it.isNotBlank() }?.split(',') ?: emptyList()
-        val sorted = intent.getBooleanExtra("LIST_SORTED", false)
-        val entriesJson = intent.getStringExtra("LIST_ENTRIES")
+        val link = intent.data
+        val payload = if (link != null) FavoriteListLink.decode(link.fragment) else {
+            val songIds = intent.getStringExtra("SONG_IDS")?.takeIf { it.isNotBlank() }?.split(',').orEmpty()
+            FavoriteListImportData(
+                intent.getStringExtra("LIST_NAME").orEmpty(),
+                intent.getBooleanExtra("LIST_SORTED", false),
+                NearbyMessageCodec.decodeFavoriteEntries(intent.getStringExtra("LIST_ENTRIES"))
+                    ?: songIds.mapIndexed { index, songId -> FavoriteListEntryInput(songId, index) }
+            )
+        }
         val viewModel = ViewModelProvider(this)[FavoriteListViewModel::class.java]
         setContent {
             AppTheme {
-                ImportDialog(listName, songIds, entriesJson, sorted, viewModel) { finish() }
+                if (payload == null) {
+                    AlertDialog(
+                        onDismissRequest = ::finish,
+                        title = { Text(stringResource(R.string.import_favorite_list)) },
+                        text = { Text(stringResource(R.string.invalid_favorite_list_link)) },
+                        confirmButton = { TextButton(onClick = ::finish) { Text(stringResource(R.string.ok)) } }
+                    )
+                } else {
+                    ImportDialog(payload, viewModel, ::finish)
+                }
             }
         }
     }
 }
 
 @Composable
-private fun ImportDialog(name: String, songs: List<String>, entriesJson: String?, sorted: Boolean, viewModel: FavoriteListViewModel, onClose: () -> Unit) {
+private fun ImportDialog(payload: FavoriteListImportData, viewModel: FavoriteListViewModel, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
+    val name = payload.name
     var missing by remember { mutableStateOf<List<String>?>(null) }
     var existingListId by remember { mutableStateOf<Int?>(null) }
     var existingListChecked by remember { mutableStateOf(false) }
-    val payloadEntries = remember(entriesJson, songs) {
-        NearbyMessageCodec.decodeFavoriteEntries(entriesJson)
-            ?: songs.mapIndexed { index, songId -> FavoriteListEntryInput(songId, index) }
-    }
+    var importing by remember { mutableStateOf(false) }
 
     LaunchedEffect(name) {
         existingListId = viewModel.getListByName(name)?.id
@@ -58,7 +74,10 @@ private fun ImportDialog(name: String, songs: List<String>, entriesJson: String?
         AlertDialog(
             onDismissRequest = { missing = null; onClose() },
             title = { Text(stringResource(id = R.string.import_favorite_list)) },
-            text = { Text(stringResource(id = R.string.missing_songs, missing!!.joinToString(","))) },
+            text = {
+                Text(stringResource(R.string.missing_songs, missing.orEmpty().joinToString(", ")),
+                    Modifier.verticalScroll(rememberScrollState()))
+            },
             confirmButton = { TextButton(onClick = { missing = null; onClose() }) { Text(stringResource(id = R.string.ok)) } }
         )
     } else {
@@ -71,23 +90,21 @@ private fun ImportDialog(name: String, songs: List<String>, entriesJson: String?
                 } else {
                     R.string.confirm_import_list
                 }
-                Text(stringResource(id = textRes, name))
+                Text(stringResource(id = textRes, name), Modifier.verticalScroll(rememberScrollState()))
             },
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(enabled = existingListChecked && !importing, onClick = {
+                    importing = true
                     scope.launch {
-                        val targetListId = if (existingListChecked) {
-                            existingListId
-                        } else {
-                            viewModel.getListByName(name)?.id
-                        }
+                        val targetListId = existingListId
                         val missingIds = if (targetListId != null) {
-                            viewModel.overwriteListWithEntries(targetListId, sorted, payloadEntries)
+                            viewModel.overwriteListWithEntries(targetListId, payload.ordered, payload.entries)
                         } else {
-                            viewModel.addListWithEntries(name, payloadEntries, sorted)
+                            viewModel.addListWithEntries(name, payload.entries, payload.ordered)
                         }
-                        if (missingIds.isNotEmpty()) {
-                            missing = missingIds
+                        val unavailable = missingIds + payload.unavailableIds
+                        if (unavailable.isNotEmpty()) {
+                            missing = unavailable
                         } else {
                             onClose()
                         }

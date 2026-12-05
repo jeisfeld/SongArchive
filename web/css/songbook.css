@@ -30,6 +30,26 @@ body {
 	gap: 8px;
 }
 
+.search-container[hidden] {
+	display: none;
+}
+
+#favorite-list-view {
+	width: 100%;
+	margin-bottom: 16px;
+}
+
+#favorite-list-heading {
+	margin: 0 0 8px;
+	overflow-wrap: anywhere;
+}
+
+.favorite-list-links {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px 20px;
+}
+
 /* Style for icons */
 .heading-icon {
 	width: 36px;

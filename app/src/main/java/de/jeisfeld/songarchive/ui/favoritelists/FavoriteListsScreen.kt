@@ -1,10 +1,12 @@
 package de.jeisfeld.songarchive.ui.favoritelists
 
 import android.content.Intent
+import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,6 +15,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -110,7 +114,6 @@ fun FavoriteListsScreen(viewModel: FavoriteListViewModel, onClose: () -> Unit) {
                     viewModel.updateListPositions(orderedLists.map { it.id })
                 }
             ) { _, list ->
-                val scope = rememberCoroutineScope()
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -134,34 +137,7 @@ fun FavoriteListsScreen(viewModel: FavoriteListViewModel, onClose: () -> Unit) {
                         tint = AppColors.TextColor
                     )
                     Text(text = list.name, color = AppColors.TextColor, modifier = Modifier.weight(1f))
-                    if (PeerConnectionViewModel.peerConnectionMode == PeerConnectionMode.SERVER &&
-                        PeerConnectionViewModel.connectedDevices > 0
-                    ) {
-                        IconButton(
-                            onClick = {
-                                scope.launch {
-                                    val entries = withContext(Dispatchers.IO) { viewModel.getSongEntries(list.id) }
-                                    val ids = entries.joinToString(",") { it.entry.songId }
-                                    val payload = NearbyMessageCodec.encodeFavoriteEntries(entries.map { it.entry })
-                                    val intent = Intent(context, PeerConnectionService::class.java).apply {
-                                        setAction(PeerConnectionAction.SHARE_FAVORITE_LIST.toString())
-                                        putExtra("ACTION", PeerConnectionAction.SHARE_FAVORITE_LIST)
-                                        putExtra("LIST_NAME", list.name)
-                                        putExtra("SONG_IDS", ids)
-                                        putExtra("LIST_SORTED", list.isSorted)
-                                        putExtra("LIST_ENTRIES", payload)
-                                    }
-                                    context.startService(intent)
-                                }
-                            },
-                            modifier = Modifier.size(dimensionResource(id = R.dimen.icon_size_small))
-                        ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.ic_send),
-                                contentDescription = stringResource(id = R.string.share_favorite_list)
-                            )
-                        }
-                    }
+                    ShareFavoriteListButton(list, viewModel)
                     IconButton(
                         onClick = { renameTarget = list },
                         modifier = Modifier.size(dimensionResource(id = R.dimen.icon_size_small))
@@ -256,5 +232,60 @@ fun FavoriteListsScreen(viewModel: FavoriteListViewModel, onClose: () -> Unit) {
             },
             dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text(stringResource(id = R.string.cancel)) } }
         )
+    }
+}
+
+@Composable
+private fun ShareFavoriteListButton(list: FavoriteList, viewModel: FavoriteListViewModel) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var expanded by remember { mutableStateOf(false) }
+    val canSendNearby = PeerConnectionViewModel.peerConnectionMode == PeerConnectionMode.SERVER &&
+        PeerConnectionViewModel.connectedDevices > 0
+    val shareLink: () -> Unit = {
+        expanded = false
+        scope.launch {
+            val link = withContext(Dispatchers.IO) {
+                FavoriteListLink.create(list, viewModel.getSongEntries(list.id).map { it.entry })
+            }
+            if (link == null) {
+                Toast.makeText(context, R.string.favorite_list_link_too_long, Toast.LENGTH_LONG).show()
+            } else {
+                val share = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, link)
+                }
+                context.startActivity(Intent.createChooser(share, null))
+            }
+        }
+    }
+    Box {
+        IconButton(
+            onClick = { if (canSendNearby) expanded = true else shareLink() },
+            modifier = Modifier.size(dimensionResource(id = R.dimen.icon_size_small))
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.ic_send),
+                contentDescription = stringResource(id = R.string.share_favorite_list)
+            )
+        }
+        DropdownMenu(expanded = expanded && canSendNearby, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(text = { Text(stringResource(R.string.share_favorite_list_link)) }, onClick = shareLink)
+            DropdownMenuItem(text = { Text(stringResource(R.string.send_favorite_list_nearby)) }, onClick = {
+                expanded = false
+                scope.launch {
+                    val entries = withContext(Dispatchers.IO) { viewModel.getSongEntries(list.id).map { it.entry } }
+                    val intent = Intent(context, PeerConnectionService::class.java).apply {
+                        setAction(PeerConnectionAction.SHARE_FAVORITE_LIST.toString())
+                        putExtra("ACTION", PeerConnectionAction.SHARE_FAVORITE_LIST)
+                        putExtra("LIST_NAME", list.name)
+                        putExtra("SONG_IDS", entries.joinToString(",") { it.songId })
+                        putExtra("LIST_SORTED", list.isSorted)
+                        putExtra("LIST_ENTRIES", NearbyMessageCodec.encodeFavoriteEntries(entries))
+                    }
+                    context.startService(intent)
+                }
+            })
+        }
     }
 }

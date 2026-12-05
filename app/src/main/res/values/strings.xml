@@ -88,6 +88,10 @@
     <string name="other_songs">Other Songs</string>
     <string name="add_song_to_list">Add songs</string>
     <string name="share_favorite_list">Share list</string>
+    <string name="share_favorite_list_link">Share link</string>
+    <string name="send_favorite_list_nearby">Send to connected devices</string>
+    <string name="favorite_list_link_too_long">This list is too large to share as a link.</string>
+    <string name="invalid_favorite_list_link">This favorite list link is invalid or incomplete.</string>
     <string name="import_favorite_list">Import Favorite List</string>
     <string name="confirm_import_list">Import list “%s”?</string>
     <string name="confirm_overwrite_import_list">A list named “%s” already exists. Overwrite it?</string>

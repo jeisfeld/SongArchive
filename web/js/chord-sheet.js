@@ -1,4 +1,4 @@
-function renderChordSheet(sheet, { preview = false, importNotice = "" } = {}) {
+function renderChordSheet(sheet, { preview = false, importNotice = "", capoOverride = null } = {}) {
 	const lineKinds = ["chords", "lyrics", "note", "pitch"];
 	const runTones = ["alternate", "chords", "comment", "detail", "note", "pitch"];
 	if ((!preview && sheet?.enabled === false) || sheet?.version !== 1 || typeof sheet.title !== "string" || !Array.isArray(sheet.lines)
@@ -20,7 +20,7 @@ function renderChordSheet(sheet, { preview = false, importNotice = "" } = {}) {
 	}
 	const article = document.createElement("article");
 	article.className = "chord-sheet";
-	article.append(renderChordHeading(sheet));
+	article.append(renderChordHeading(sheet, capoOverride));
 
 	for (const [index, line] of sheet.lines.entries()) {
 		if (!lineKinds.includes(line?.kind) || !Array.isArray(line.runs) ||
@@ -69,7 +69,7 @@ function renderChordSheet(sheet, { preview = false, importNotice = "" } = {}) {
 	return viewport;
 }
 
-function renderChordHeading(sheet) {
+function renderChordHeading(sheet, capoOverride) {
 	const header = document.createElement("header");
 	const title = document.createElement("h2");
 	title.textContent = sheet.title;
@@ -91,6 +91,9 @@ function renderChordHeading(sheet) {
 		} else {
 			credits.push(detail);
 		}
+	}
+	if (capoOverride !== null) {
+		capo[0] = capo.length ? capo[0].replace(/\d+$/, () => String(capoOverride)) : `Capo ${capoOverride}`;
 	}
 
 	const creditText = document.createElement("span");
