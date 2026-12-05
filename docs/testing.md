@@ -36,7 +36,9 @@ docker compose -f tests/web/compose.yaml down
 
 On Linux, Playwright's `install --with-deps chromium` can also install missing system libraries. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to use an existing local Chromium. Set `SONGARCHIVE_TEST_PORT` in the shell to change the port for both Compose and Playwright.
 
-The suite covers text and ID search, browse and shuffle, shared song links, lyrics and meanings, lyric paging on public and admin pages, chord viewing, audio controls, the VIP session, sync JSON, serving a seeded chord ZIP, admin add/edit/delete, and the Android upload endpoint. The audio controls test uses a stub for media playback. To reset the fixture after an interrupted admin test, bring the test stack down and start it again. Playwright writes failure artifacts under `tests/web/test-results/`.
+The suite covers the web app manifest and icons, text and ID search, browse and shuffle, shared song links, lyrics and meanings, lyric paging on public and admin pages, chord viewing, audio controls, the VIP session, sync JSON, serving a seeded chord ZIP, admin add/edit/delete, and the Android upload endpoint. The audio controls test uses a stub for media playback. To reset the fixture after an interrupted admin test, bring the test stack down and start it again. Playwright writes failure artifacts under `tests/web/test-results/`.
+
+On an iPhone or iPad, add the public site to the Home Screen from Safari. Open the **Heilsame Lieder** icon and check that it launches the archive and opens a song.
 
 ## Android workflow coverage
 

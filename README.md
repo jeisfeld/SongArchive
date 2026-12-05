@@ -2,6 +2,15 @@
 
 Circle Song Archive collects songs for singing circles. The website lets visitors search the archive, read lyrics and translations, view chord sheets, and listen to recordings. The Android app downloads the song catalog and chord images, supports local songs and favorite lists, and can display songs on nearby Android devices.
 
+## Open as a web app
+
+Open [Heilsame Lieder](https://heilsame-lieder.de/) in Safari.
+
+- On iPhone or iPad, open **Share**, choose **Add to Home Screen**, leave **Open as Web App** enabled when offered, and tap **Add**. [Apple’s iPhone guide](https://support.apple.com/en-az/guide/iphone/iphea86e5236/26/ios/26)
+- On a Mac with macOS Sonoma or later, choose **File → Add to Dock**. [Apple’s Mac guide](https://support.apple.com/en-us/104996)
+
+The icon opens the public song archive. Searching for songs and opening lyrics, chords, and recordings use the website’s online catalog.
+
 ## Project map
 
 | Location | Responsibility |

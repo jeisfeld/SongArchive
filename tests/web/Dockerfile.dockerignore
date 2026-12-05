@@ -11,6 +11,7 @@
 !web/.htaccess
 !web/*.html
 !web/*.php
+!web/manifest.webmanifest
 !web/favicon.ico
 web/db_config.php
 !web/admin/

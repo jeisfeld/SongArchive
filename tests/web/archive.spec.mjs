@@ -13,6 +13,37 @@ async function search(request, query, options = {}) {
     return response.json();
 }
 
+test('the public site advertises a standalone web app with Home Screen icons', async ({ page, request }) => {
+    await page.goto('/?q=0012a');
+    const manifestLink = page.locator('link[rel="manifest"]');
+    const touchIcon = page.locator('link[rel="apple-touch-icon"]');
+    await expect(manifestLink).toHaveAttribute('href', '/manifest.webmanifest');
+    await expect(touchIcon).toHaveAttribute('sizes', '180x180');
+    await expect(page.locator('meta[name="apple-mobile-web-app-title"]')).toHaveAttribute('content', 'Heilsame Lieder');
+
+    const response = await request.get(await manifestLink.getAttribute('href'));
+    expect(response.ok()).toBe(true);
+    expect(response.headers()['content-type']).toContain('application/manifest+json');
+    const manifest = await response.json();
+    expect(manifest).toMatchObject({
+        id: '/',
+        name: 'Heilsame Lieder',
+        start_url: '/',
+        scope: '/',
+        display: 'standalone',
+    });
+
+    const icons = [...manifest.icons, { src: await touchIcon.getAttribute('href'), sizes: '180x180' }];
+    expect(icons.map(icon => icon.sizes).sort()).toEqual(['180x180', '192x192', '512x512']);
+    const decodedSizes = await page.evaluate(sources => Promise.all(sources.map(async src => {
+        const image = new Image();
+        image.src = src;
+        await image.decode();
+        return `${image.naturalWidth}x${image.naturalHeight}`;
+    })), icons.map(icon => icon.src));
+    expect(decodedSizes).toEqual(icons.map(icon => icon.sizes));
+});
+
 test('PHP search ranks text, keeps requested ID order and groups meanings', async ({ request }) => {
     const ranked = await search(request, 'Morning river');
     expect(ranked.map(song => song.id)).toEqual(['0012a', '0011', '0010']);

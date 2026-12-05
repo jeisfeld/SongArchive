@@ -1,4 +1,5 @@
 Allow from all
+AddType application/manifest+json .webmanifest
 
 <FilesMatch "(?i)^(Chants\.docx|import_chants\.py|chant-variants\.json)$">
     Require all denied
