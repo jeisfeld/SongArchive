@@ -151,10 +151,9 @@ fun SettingsScreen(viewModel: SettingsViewModel, onClose: () -> Unit) {
 
             Spacer(modifier = Modifier.padding(dimensionResource(id = R.dimen.spacing_small)))
 
-            val connectionTexts = stringArrayResource(id = R.array.default_connection_options)
             var showConnectionDialog by remember { mutableStateOf(false) }
             val selectedConnection = DefaultNetworkConnection.fromId(selectedDefaultConnection)
-            val selectedConnectionText = connectionTexts[selectedConnection.id]
+            val selectedConnectionText = stringResource(selectedConnection.label)
 
             TextButton(onClick = { showConnectionDialog = true }) {
                 Text(stringResource(id = R.string.default_network_connection) + ": " + selectedConnectionText)
@@ -188,7 +187,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onClose: () -> Unit) {
                                         )
                                     )
                                     Text(
-                                        text = connectionTexts[option.id],
+                                        text = stringResource(option.label),
                                         modifier = Modifier.padding(start = dimensionResource(id = R.dimen.spacing_medium)),
                                         color = AppColors.TextColor
                                     )

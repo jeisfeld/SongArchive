@@ -104,18 +104,24 @@
 
     <string-array name="network_modes">
         <item>Deaktiviert</item>
-        <item>Sender</item>
+        <item>@string/network_server</item>
         <item>Empfänger</item>
     </string-array>
     <string-array name="client_modes">
         <item>@string/lyrics_default</item>
-        <item>Texte (schwarz/sepia)</item>
-        <item>Texte (schwarz/weiß)</item>
-        <item>Texte (weiß/schwarz)</item>
-        <item>Akkorde</item>
+        <item>@string/lyrics_black_sepia</item>
+        <item>@string/lyrics_black_white</item>
+        <item>@string/lyrics_white_black</item>
+        <item>@string/network_chords</item>
         <item>@string/chords_no_capo</item>
     </string-array>
     <string name="lyrics_default">Texte (Standard)</string>
+    <string name="lyrics_black_sepia">Texte (schwarz/sepia)</string>
+    <string name="lyrics_black_white">Texte (schwarz/weiß)</string>
+    <string name="lyrics_white_black">Texte (weiß/schwarz)</string>
+    <string name="network_none">Keine</string>
+    <string name="network_server">Sender</string>
+    <string name="network_chords">Akkorde</string>
     <string name="chords_no_capo">Akkorde (ohne Capo)</string>
     <string name="viewer_colors">Anzeigefarben</string>
     <string name="viewer_colors_lyrics">Liedtexte</string>
@@ -137,16 +143,6 @@
         <item>Deutsch</item>
     </string-array>
     <string name="default_network_connection">Standard-Netzwerkverbindung</string>
-    <string-array name="default_connection_options">
-        <item>Keine</item>
-        <item>Sender</item>
-        <item>Texte (schwarz/sepia)</item>
-        <item>Texte (schwarz/weiß)</item>
-        <item>Texte (weiß/schwarz)</item>
-        <item>Akkorde</item>
-        <item>@string/chords_no_capo</item>
-        <item>@string/lyrics_default</item>
-    </string-array>
     <string name="network_permissions_explanation">Um Geräte in der Nähe zu finden und zu verbinden, benötigt die Netzwerkverbindung Zugriff auf den Standort (GPS), Bluetooth und WLAN sowie ab Android 17 auf das lokale Netzwerk. Erteile die angefragten Berechtigungen in den folgenden Systemdialogen und wähle den genauen Standort. WLAN, Bluetooth und Standortdienste müssen ebenfalls eingeschaltet sein.</string>
     <string name="network_permissions_denied">Die Netzwerkverbindung benötigt alle angefragten Berechtigungen, einschließlich des genauen Standorts. Aktiviere sie in den App-Berechtigungseinstellungen, um fortzufahren.</string>
     <string name="network_radios_required">Schalte WLAN, Bluetooth und Standortdienste (GPS) in den Systemeinstellungen ein, um die Netzwerkverbindung zu nutzen.</string>
