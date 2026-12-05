@@ -64,7 +64,7 @@ function interpolateQuery($query, $params) {
 // SQL Query for valid id
 if ($is_valid_id) {
 	// If searching by ID
-	$sql = "SELECT s.id, s.title, s.lyrics, s.lyrics_short, s.tabfilename, s.mp3filename, s.mp3filename2, s.author, $chordDetails,
+	$sql = "SELECT s.id, s.title, s.lyrics, s.lyrics_short, s.lyrics_paged, s.tabfilename, s.mp3filename, s.mp3filename2, s.author, $chordDetails,
                m.title AS meaning_title, m.meaning AS meaning_text
         FROM songs s
         LEFT JOIN song_meaning sm ON s.id = sm.song_id
@@ -89,6 +89,7 @@ if ($is_valid_id) {
 					'title' => $row ['title'],
 					'lyrics' => $row ['lyrics'],
 					'lyrics_short' => $row ['lyrics_short'],
+					'lyrics_paged' => $row ['lyrics_paged'],
 					'tabfilename' => $row ['tabfilename'],
 					'mp3filename' => $row ['mp3filename'],
 					'mp3filename2' => $row ['mp3filename2'],
@@ -119,7 +120,7 @@ if ($is_valid_id) {
 if (! empty ( $multiSongIds )) {
 	$placeholders = implode ( ',', array_fill ( 0, count ( $multiSongIds ), '?' ) );
 	$orderExpression = 'FIELD(s.id, ' . implode ( ',', array_fill ( 0, count ( $multiSongIds ), '?' ) ) . ')';
-	$sql = "SELECT s.id, s.title, s.lyrics, s.lyrics_short, s.tabfilename, s.mp3filename, s.mp3filename2, s.author, $chordDetails,
+	$sql = "SELECT s.id, s.title, s.lyrics, s.lyrics_short, s.lyrics_paged, s.tabfilename, s.mp3filename, s.mp3filename2, s.author, $chordDetails,
                m.title AS meaning_title, m.meaning AS meaning_text
         FROM songs s
         LEFT JOIN song_meaning sm ON s.id = sm.song_id
@@ -144,6 +145,7 @@ if (! empty ( $multiSongIds )) {
 					'title' => $row ['title'],
 					'lyrics' => $row ['lyrics'],
 					'lyrics_short' => $row ['lyrics_short'],
+					'lyrics_paged' => $row ['lyrics_paged'],
 					'tabfilename' => $row ['tabfilename'],
 					'mp3filename' => $row ['mp3filename'],
 					'mp3filename2' => $row ['mp3filename2'],

@@ -271,7 +271,47 @@ body.no-scroll {
 	justify-content: flex-end;
 }
 
-.lyrics-controls-hidden .font-controls,
+.lyrics-controls {
+	align-self: stretch;
+	flex: none;
+}
+
+.lyrics-controls:has(.lyrics-page-controls) {
+	display: flex;
+	flex-flow: row-reverse wrap;
+	align-items: flex-start;
+	gap: 4px;
+	padding: 4px 54px 4px 4px;
+}
+
+.lyrics-controls:has(.lyrics-page-controls) .font-controls {
+	position: static;
+	max-width: 100%;
+}
+
+.lyrics-page-controls {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: 4px;
+	max-width: 100%;
+	max-height: min(30dvh, 12rem);
+	overflow-y: auto;
+}
+
+.lyrics-page-controls [aria-pressed="true"] {
+	background: var(--outer-color);
+	font-weight: bold;
+}
+
+@media (orientation: portrait) {
+	.lyrics-controls:has(.lyrics-page-controls) {
+		flex-direction: column;
+		align-items: flex-end;
+	}
+}
+
+.lyrics-popup-content.lyrics-controls-hidden .lyrics-controls,
 .popup:has(.lyrics-controls-hidden) .popup-close {
 	display: none;
 }

@@ -19,6 +19,8 @@ test('PHP search ranks text, keeps requested ID order and groups meanings', asyn
 
     const requested = await search(request, '0010; 0012a, 0010');
     expect(requested.map(song => song.id)).toEqual(['0010', '0012a']);
+    expect(requested[0].lyrics_paged).toBeNull();
+    expect(requested[1].lyrics_paged).toBe('Morning river|Carry me home');
     expect(requested[0].meanings).toEqual([]);
     expect(requested[1].meanings).toEqual(expect.arrayContaining([
         { title: 'Context', meaning: 'A fictional translation' },
@@ -26,6 +28,69 @@ test('PHP search ranks text, keeps requested ID order and groups meanings', asyn
     ]));
     expect(requested[1].meanings).toHaveLength(2);
     expect((await search(request, '0012a'))[0]).toEqual(requested[1]);
+});
+
+test('lyrics offer numbered pages and a return to the full song', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await page.goto('/?q=0012a');
+    const open = page.getByAltText('View Lyrics');
+    await open.click();
+
+    const lyrics = page.locator('#lyrics-content');
+    const pages = page.getByRole('group', { name: 'Lyrics pages' });
+    const full = pages.getByRole('button', { name: 'Full lyrics' });
+    const first = pages.getByRole('button', { name: 'Lyrics page 1' });
+    const second = pages.getByRole('button', { name: 'Lyrics page 2' });
+    await expect(pages.getByRole('button')).toHaveText(['⓪', '①', '②']);
+    await expect(full).toHaveAttribute('aria-pressed', 'true');
+    await expect(lyrics).toHaveText('Morning riverCarry me home');
+    expect((await pages.boundingBox()).y).toBeGreaterThan((await page.locator('#font-controls').boundingBox()).y);
+
+    await first.click();
+    await expect(lyrics).toHaveText('Morning river');
+    await expect(first).toHaveAttribute('aria-pressed', 'true');
+    await expect(full).toHaveAttribute('aria-pressed', 'false');
+    await second.focus();
+    await second.press('Enter');
+    await expect(lyrics).toHaveText('Carry me home');
+    await expect(second).toHaveAttribute('aria-pressed', 'true');
+    await expect(first).toHaveAttribute('aria-pressed', 'false');
+
+    await lyrics.click();
+    await expect(pages).toBeHidden();
+    await lyrics.press('Space');
+    await expect(pages).toBeVisible();
+    await expect(second).toHaveAttribute('aria-pressed', 'true');
+    await full.click();
+    await expect(lyrics).toHaveText('Morning riverCarry me home');
+    await expect(lyrics.locator('br')).toHaveCount(1);
+
+    await first.click();
+    await page.locator('#popup .popup-close').click();
+    await open.click();
+    await expect(full).toHaveAttribute('aria-pressed', 'true');
+    await expect(lyrics).toHaveText('Morning riverCarry me home');
+});
+
+test('many lyric pages wrap on a narrow screen and preserve line breaks and literal text', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await page.route('**/search.php?q=0012a', async route => {
+        const response = await route.fetch();
+        const [song] = await response.json();
+        song.lyrics_paged = [...Array.from({ length: 20 }, (_, index) => `Verse ${index + 1}`), 'Sing <softly>\nAgain'].join('|');
+        await route.fulfill({ response, json: [song] });
+    });
+    await page.goto('/?q=0012a');
+    await page.getByAltText('View Lyrics').click();
+    const pages = page.getByRole('group', { name: 'Lyrics pages' });
+    const first = pages.getByRole('button', { name: 'Lyrics page 1', exact: true });
+    const last = pages.getByRole('button', { name: 'Lyrics page 21' });
+    await expect(last).toHaveText('21');
+    expect((await last.boundingBox()).y).toBeGreaterThan((await first.boundingBox()).y);
+    await last.click();
+    const lyrics = page.locator('#lyrics-content');
+    await expect(lyrics).toHaveText('Sing <softly>Again');
+    await expect(lyrics.locator('br')).toHaveCount(1);
 });
 
 test('public browse and shuffle show the same public songs', async ({ page }) => {
@@ -108,12 +173,12 @@ test('lyrics use the chord toolbar styling and keep the controls visible until t
     await expect(lyrics).toBeFocused();
     await expect(lyrics).toHaveCSS('outline-style', 'none');
     await expect(toolbar).toHaveCSS('background-color', 'rgb(255, 255, 255)');
-    await expect(toolbar).toHaveCSS('right', '54px');
     await expect(increase).toHaveCSS('background-color', 'rgb(255, 255, 255)');
     await expect(increase).toHaveCSS('width', '36px');
     await expect(increase).toHaveCSS('height', '36px');
     const bounds = await toolbar.boundingBox();
     expect(bounds.x).toBeGreaterThanOrEqual(0);
+    expect(bounds.x + bounds.width).toBeCloseTo(266);
     expect(bounds.height).toBe(36);
 
     await page.clock.fastForward(5000);
@@ -142,6 +207,7 @@ test('lyrics use the chord toolbar styling and keep the controls visible until t
     await page.getByRole('row', { name: /Evening Song/ }).getByAltText('View Lyrics').click();
     await expect(lyrics).toBeFocused();
     await expect(lyrics).toHaveCSS('outline-style', 'none');
+    await expect(page.getByRole('group', { name: 'Lyrics pages' })).toHaveCount(0);
 });
 
 test('landscape lyrics fit the available width and height and keep manual controls', async ({ page }) => {
@@ -162,8 +228,11 @@ test('landscape lyrics fit the available width and height and keep manual contro
     await expect.poll(fontSize).toBeLessThan(initialSize);
     await expect.poll(() => lyrics.evaluate(element => element.scrollHeight - element.clientHeight)).toBe(0);
     await expect.poll(() => lyrics.evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0);
-    await expect.poll(() => lyrics.evaluate(element => element.getBoundingClientRect().top)).toBeLessThan(8);
-    await expect.poll(() => lyrics.evaluate(element => element.getBoundingClientRect().bottom)).toBeGreaterThan(272);
+    await expect.poll(() => lyrics.evaluate(element => {
+        const toolbar = element.parentElement.querySelector('.lyrics-controls');
+        return element.getBoundingClientRect().top - toolbar.getBoundingClientRect().bottom;
+    })).toBeGreaterThanOrEqual(0);
+    await expect.poll(() => lyrics.evaluate(element => element.getBoundingClientRect().bottom)).toBeGreaterThan(270);
 
     const fittedSize = await fontSize();
     await page.getByRole('button', { name: 'A+', exact: true }).click();
@@ -274,6 +343,17 @@ test('mobile lyrics switch formats on rotation and long lyrics remain readable a
         await page.setViewportSize({ width: 700, height: 390 });
         await expect(lyrics).toHaveText('Carry me home');
         await expect(lyrics).toHaveCSS('text-align', 'center');
+
+        const first = page.getByRole('button', { name: 'Lyrics page 1' });
+        await first.click();
+        await expect(lyrics).toHaveText('Morning river');
+        await page.setViewportSize({ width: 390, height: 700 });
+        await expect(lyrics).toHaveText('Morning river');
+        await expect(first).toHaveAttribute('aria-pressed', 'true');
+        await page.setViewportSize({ width: 700, height: 390 });
+        await expect(lyrics).toHaveText('Morning river');
+        await page.getByRole('button', { name: 'Full lyrics' }).click();
+        await expect(lyrics).toHaveText('Carry me home');
 
         await page.locator('#popup .popup-close').click();
         await page.route('**/search.php?q=0012a', async route => {
@@ -632,6 +712,13 @@ test('Word source, extraction and the audio manifest are protected from public r
 
 test.describe('admin', () => {
     test.use({ httpCredentials: credentials });
+
+    test('the admin lyrics viewer can open a stored page', async ({ page }) => {
+        await page.goto('/admin/?q=0012a');
+        await page.getByAltText('View Lyrics').click();
+        await page.getByRole('button', { name: 'Lyrics page 2' }).click();
+        await expect(page.locator('#lyrics-content')).toHaveText('Carry me home');
+    });
 
     test('the edit form is usable while the preview loads and shows extraction diagnostics', async ({ page }) => {
         let releaseRenderer;

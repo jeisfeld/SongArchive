@@ -324,7 +324,7 @@ function stopAudio() {
 const lyricsResizeObservers = new Map();
 
 function showLyrics(id, title, popupid = 'popup') {
-	fetch("/search.php?q=" + encodeURIComponent(id))
+	fetch(songSearchUrl(id))
 		.then(response => response.json())
 		.then(songs => {
 			lyricsResizeObservers.get(popupid)?.disconnect();
@@ -335,6 +335,7 @@ function showLyrics(id, title, popupid = 'popup') {
 			} else {
 				document.getElementById(popupid + "-body").innerHTML = `
                     <div class="lyrics-popup-content">
+                        <div class="lyrics-controls">
                         <div class="viewer-toolbar font-controls" id="font-controls">
 							<div class="control-btn-grp">
 	                            <button class="control-btn" onclick="adjustFontSize(0.8696)">A-</button>
@@ -360,6 +361,7 @@ function showLyrics(id, title, popupid = 'popup') {
 								</button>
 							</div>
                         </div>
+                        </div>
                         <div class="lyrics-content" id="lyrics-content" tabindex="0" aria-keyshortcuts="Enter Space"><div class="lyrics-text"></div></div>
                     </div>
                 `;
@@ -377,6 +379,42 @@ function showLyrics(id, title, popupid = 'popup') {
 			}
 			enterFullscreen();
 		});
+}
+
+function addLyricsPagingControls(controls, pagedLyrics, onPageChange) {
+	const pages = pagedLyrics?.split("|").map(page => page.trim()) ?? [];
+	if (!pages.some(Boolean)) return;
+
+	const language = texts[userLang];
+	const group = document.createElement("div");
+	group.className = "lyrics-page-controls";
+	group.setAttribute("role", "group");
+	group.setAttribute("aria-label", language.lyricsPages);
+
+	let selectedButton;
+	[null, ...pages].forEach((page, index) => {
+		const button = document.createElement("button");
+		button.type = "button";
+		button.className = "control-btn";
+		const circledNumber = index === 0 ? 0x24ea : 0x245f + index;
+		button.textContent = index <= 20 ? String.fromCodePoint(circledNumber) : String(index);
+		button.title = index === 0 ? language.fullLyrics : language.lyricsPage(index);
+		button.setAttribute("aria-label", button.title);
+		button.setAttribute("aria-controls", "lyrics-content");
+		button.setAttribute("aria-pressed", String(index === 0));
+		if (index === 0) selectedButton = button;
+
+		button.addEventListener("click", () => {
+			if (selectedButton === button) return;
+			selectedButton.setAttribute("aria-pressed", "false");
+			button.setAttribute("aria-pressed", "true");
+			selectedButton = button;
+			onPageChange(page);
+		});
+		group.append(button);
+	});
+
+	controls.append(group);
 }
 
 function addMeaningsButton(toolbar, meanings) {
@@ -411,36 +449,57 @@ function showMeanings(meanings) {
 function observeLyricsLayout(viewer, song) {
 	const lyrics = viewer.querySelector(".lyrics-content");
 	const text = lyrics.querySelector(".lyrics-text");
+	const controls = viewer.querySelector(".lyrics-controls");
 	const alignIcon = viewer.querySelector("#toggle-align-icon");
 	const onMobile = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 	const landscapeQuery = window.matchMedia("(orientation: landscape)");
 	let wasLandscape;
+	let selectedPage = null;
+
+	function render() {
+		const useShortLyrics = landscapeQuery.matches && onMobile && song.lyrics_short?.trim();
+		const source = selectedPage ?? (useShortLyrics ? song.lyrics_short : song.lyrics);
+		const lines = source.replaceAll("|", "").split(/\r\n?|\n/);
+		const content = document.createDocumentFragment();
+		lines.forEach((line, index) => {
+			if (index > 0) content.append(document.createElement("br"));
+			content.append(line);
+		});
+		text.replaceChildren(content);
+		lyrics.scrollTop = 0;
+		lyrics.scrollLeft = 0;
+	}
 
 	function update() {
 		const landscape = landscapeQuery.matches;
 		if (landscape !== wasLandscape) {
 			wasLandscape = landscape;
-			const source = landscape && onMobile && song.lyrics_short?.trim() ? song.lyrics_short : song.lyrics;
-			text.innerHTML = source.replace(/\|/g, "").replace(/\n/g, "<br>");
 			viewer.classList.toggle("lyrics-fit", landscape);
 			setLyricsAlignment(lyrics, alignIcon, landscape);
 			lyrics.style.removeProperty("font-size");
 			lyrics.style.removeProperty("line-height");
 			delete lyrics.dataset.manualSize;
-			lyrics.scrollTop = 0;
+			render();
 		}
 		if (!lyrics.dataset.manualSize) {
-			fitLyrics(viewer, lyrics, text, landscape);
+			fitLyrics(viewer, lyrics, text, landscape, controls.offsetHeight);
 		}
 	}
 
+	addLyricsPagingControls(controls, song.lyrics_paged, page => {
+		selectedPage = page;
+		render();
+		update();
+	});
+
 	const observer = new ResizeObserver(update);
 	observer.observe(viewer);
+	observer.observe(controls);
 	update();
 	return observer;
 }
 
-function fitLyrics(viewer, lyrics, text, landscape) {
+function fitLyrics(viewer, lyrics, text, landscape, controlsHeight) {
 	if (!landscape) {
 		lyrics.style.removeProperty("font-size");
 		lyrics.style.removeProperty("line-height");
@@ -448,7 +507,7 @@ function fitLyrics(viewer, lyrics, text, landscape) {
 	const sizingBox = landscape ? viewer : lyrics;
 	const style = getComputedStyle(sizingBox);
 	const width = sizingBox.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - 1;
-	const height = viewer.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) - 1;
+	const height = viewer.clientHeight - controlsHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) - 1;
 	if (width <= 0 || height <= 0) return;
 
 	const minFontSize = landscape ? 14 : parseFloat(style.fontSize);
@@ -481,14 +540,14 @@ function fitLyrics(viewer, lyrics, text, landscape) {
 
 function setupLyricsControls(viewer) {
 	const lyrics = viewer.querySelector(".lyrics-content");
-	const toolbar = viewer.querySelector(".font-controls");
+	const controls = viewer.querySelector(".lyrics-controls");
 
 	function toggleControls() {
 		viewer.classList.toggle("lyrics-controls-hidden");
 	}
 
 	viewer.addEventListener("click", event => {
-		if (!toolbar.contains(event.target) && window.getSelection()?.isCollapsed !== false) {
+		if (!controls.contains(event.target) && window.getSelection()?.isCollapsed !== false) {
 			toggleControls();
 		}
 	});
@@ -829,6 +888,9 @@ const texts = {
 		viewChords: "View chords",
 		chordControls: "Chord controls",
 		songMeanings: "Song meanings",
+		lyricsPages: "Lyrics pages",
+		fullLyrics: "Full lyrics",
+		lyricsPage: number => `Lyrics page ${number}`,
 		transposition: "Transposition in semitones",
 		resetTransposition: "Reset transposition",
 		transposeDown: "Transpose down",
@@ -849,6 +911,9 @@ const texts = {
 		viewChords: "Akkorde anzeigen",
 		chordControls: "Akkordsteuerung",
 		songMeanings: "Liedbedeutungen",
+		lyricsPages: "Liedtextseiten",
+		fullLyrics: "Vollständiger Liedtext",
+		lyricsPage: number => `Liedtextseite ${number}`,
 		transposition: "Transposition in Halbtönen",
 		resetTransposition: "Transposition zurücksetzen",
 		transposeDown: "Tiefer transponieren",
