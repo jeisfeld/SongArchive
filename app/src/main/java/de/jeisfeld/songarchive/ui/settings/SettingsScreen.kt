@@ -218,6 +218,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onClose: () -> Unit) {
             }
 
             Spacer(modifier = Modifier.padding(dimensionResource(id = R.dimen.spacing_small)))
+            ViewerColorsSetting()
             PlaybackModeSetting()
             AudioInterruptionSetting()
             Spacer(modifier = Modifier.padding(dimensionResource(id = R.dimen.spacing_small)))

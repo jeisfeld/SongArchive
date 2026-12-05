@@ -52,7 +52,8 @@ fun NetworkModeMenu(
     val networkOptions = listOf(PeerConnectionMode.DISABLED, PeerConnectionMode.SERVER, PeerConnectionMode.CLIENT)
     var selectedNetworkOption by remember { mutableStateOf(selectedNetworkMode) }
     val clientOptions = listOf(
-        ClientMode.LYRICS_BS, ClientMode.LYRICS_BW, ClientMode.LYRICS_WB, ClientMode.CHORDS, ClientMode.CHORDS_NO_CAPO
+        ClientMode.LYRICS_DEFAULT, ClientMode.LYRICS_BS, ClientMode.LYRICS_BW, ClientMode.LYRICS_WB,
+        ClientMode.CHORDS, ClientMode.CHORDS_NO_CAPO
     )
     var selectedClientOption by remember { mutableStateOf(selectedClientMode) }
 

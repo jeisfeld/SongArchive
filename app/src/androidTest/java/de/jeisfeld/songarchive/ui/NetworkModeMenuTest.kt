@@ -68,6 +68,13 @@ class NetworkModeMenuTest {
                 .assertIsSelected()
             compose.onNodeWithText(context.getString(R.string.ok)).performScrollTo().performClick()
             compose.runOnIdle { assertEquals(ClientMode.CHORDS_NO_CAPO, confirmedClient) }
+
+            compose.onNodeWithText(context.getString(R.string.lyrics_default))
+                .performScrollTo()
+                .performClick()
+                .assertIsSelected()
+            compose.onNodeWithText(context.getString(R.string.ok)).performScrollTo().performClick()
+            compose.runOnIdle { assertEquals(ClientMode.LYRICS_DEFAULT, confirmedClient) }
         }
     }
 }

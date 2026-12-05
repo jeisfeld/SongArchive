@@ -51,7 +51,8 @@ enum class ClientMode {
     LYRICS_BS,
     LYRICS_WB,
     CHORDS,
-    CHORDS_NO_CAPO;
+    CHORDS_NO_CAPO,
+    LYRICS_DEFAULT;
 
     val showsChords: Boolean
         get() = this == CHORDS || this == CHORDS_NO_CAPO

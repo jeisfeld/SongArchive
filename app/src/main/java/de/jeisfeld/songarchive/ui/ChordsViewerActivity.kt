@@ -87,6 +87,8 @@ import de.jeisfeld.songarchive.network.EXTRA_TRANSPOSE_CAPO
 import de.jeisfeld.songarchive.network.PeerConnectionViewModel
 import de.jeisfeld.songarchive.network.chordCapoExtra
 import de.jeisfeld.songarchive.ui.theme.AppTheme
+import de.jeisfeld.songarchive.ui.theme.ViewerColorSetting
+import de.jeisfeld.songarchive.ui.theme.ViewerColors
 import de.jeisfeld.songarchive.util.LocalTabUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -160,7 +162,11 @@ class ChordsViewerActivity : AppCompatActivity() {
         song: Song?, displayStyle: DisplayStyle, meanings: List<Meaning>, favoriteEntry: FavoriteListSong? = null
     ) {
         val imageSource = findChordsImage(this, song?.tabfilename)
-        val sheet = resolveChordSheet(intent.getStringExtra(EXTRA_CHORD_MARKUP), song?.chordmarkup, imageSource)
+        val colors = when (displayStyle) {
+            DisplayStyle.STANDARD, DisplayStyle.LOCAL_PREVIEW -> ViewerColors.load(this)
+            DisplayStyle.REMOTE_DEFAULT, DisplayStyle.REMOTE_BLACK -> ViewerColors.Default
+        }
+        val sheet = resolveChordSheet(intent.getStringExtra(EXTRA_CHORD_MARKUP), song?.chordmarkup, imageSource, colors)
         val transposeCapo = displayStyle == DisplayStyle.REMOTE_DEFAULT && intent.getBooleanExtra(EXTRA_TRANSPOSE_CAPO, false)
         if (sheet == null && imageSource == null) {
             finish()
@@ -185,7 +191,7 @@ class ChordsViewerActivity : AppCompatActivity() {
         setContent {
             AppTheme {
                 ChordsViewerScreen(
-                    song, sheet, imageSource, displayStyle, meanings,
+                    song, sheet, imageSource, displayStyle, meanings, colors,
                     initialTransposition = favoriteEntry?.chordTransposition ?: intent.getIntExtra(EXTRA_CHORD_TRANSPOSITION, 0),
                     initialCapo = favoriteEntry?.chordCapo ?: intent.chordCapoExtra(),
                     transposeCapo = transposeCapo,
@@ -230,9 +236,10 @@ internal sealed class ChordsImageSource {
     data class ContentUri(val uriString: String) : ChordsImageSource()
 }
 
-internal fun resolveChordSheet(receivedMarkup: String?, localMarkup: String?, imageSource: ChordsImageSource?): ChordSheet? =
-    ChordSheet.parse(receivedMarkup)
-        ?: if (imageSource is ChordsImageSource.ContentUri) null else ChordSheet.parse(localMarkup)
+internal fun resolveChordSheet(
+    receivedMarkup: String?, localMarkup: String?, imageSource: ChordsImageSource?, colors: ViewerColors = ViewerColors.Default
+): ChordSheet? = ChordSheet.parse(receivedMarkup, colors)
+    ?: if (imageSource is ChordsImageSource.ContentUri) null else ChordSheet.parse(localMarkup, colors)
 
 internal fun findChordsImage(context: Context, tabFilename: String?): ChordsImageSource? {
     val filename = tabFilename?.takeIf { it.isNotBlank() } ?: return null
@@ -250,6 +257,7 @@ private fun ChordsViewerScreen(
     imageSource: ChordsImageSource?,
     displayStyle: DisplayStyle,
     meanings: List<Meaning>,
+    colors: ViewerColors,
     initialTransposition: Int,
     initialCapo: Int?,
     transposeCapo: Boolean,
@@ -274,7 +282,7 @@ private fun ChordsViewerScreen(
 
     Surface(
         modifier = Modifier.fillMaxSize(),
-        color = Color.White
+        color = if (displayedSheet == null) Color.White else colors[ViewerColorSetting.CHORD_BACKGROUND]
     ) {
         Box(
             modifier = Modifier.fillMaxSize()
@@ -287,6 +295,7 @@ private fun ChordsViewerScreen(
             if (displayedSheet != null) {
                 ChordSheetContent(
                     sourceSheet = displayedSheet,
+                    colors = colors,
                     showControls = showButtons,
                     showCapo = !transposeCapo,
                     showCapoInFocus = !transposeCapo && displayStyle == DisplayStyle.REMOTE_DEFAULT,

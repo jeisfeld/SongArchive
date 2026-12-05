@@ -28,7 +28,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -48,10 +47,9 @@ import de.jeisfeld.songarchive.db.FavoriteListSong
 import de.jeisfeld.songarchive.db.Meaning
 import de.jeisfeld.songarchive.db.Song
 import de.jeisfeld.songarchive.db.SongViewModel
-import de.jeisfeld.songarchive.network.ClientMode
 import de.jeisfeld.songarchive.network.DisplayStyle
 import de.jeisfeld.songarchive.network.PeerConnectionViewModel
-import de.jeisfeld.songarchive.ui.theme.AppColors
+import de.jeisfeld.songarchive.ui.theme.currentViewerColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -257,18 +255,10 @@ fun LyricsViewerScreen(
         lineHeight = adjustedLineHeight
     }
 
+    val colors = lyricsDisplayColors(displayStyle, PeerConnectionViewModel.clientMode, currentViewerColors())
     Surface(
         modifier = Modifier.fillMaxSize(),
-        color = when (displayStyle) {
-            DisplayStyle.STANDARD, DisplayStyle.LOCAL_PREVIEW -> Color.White
-            DisplayStyle.REMOTE_BLACK -> Color.Black
-            DisplayStyle.REMOTE_DEFAULT -> when (PeerConnectionViewModel.clientMode) {
-                ClientMode.LYRICS_WB -> Color.Black
-                ClientMode.LYRICS_BW -> Color.White
-                ClientMode.LYRICS_BS -> AppColors.Background
-                ClientMode.CHORDS, ClientMode.CHORDS_NO_CAPO -> Color.White
-            }
-        }
+        color = colors.background
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             Column(
@@ -310,15 +300,7 @@ fun LyricsViewerScreen(
                             fontSize = fontSize.sp,
                             lineHeight = (fontSize * lineHeight).sp,
                             fontWeight = FontWeight.Normal,
-                            color = when (displayStyle) {
-                                DisplayStyle.STANDARD, DisplayStyle.LOCAL_PREVIEW -> Color.Black
-                                DisplayStyle.REMOTE_BLACK -> Color.Black
-                                DisplayStyle.REMOTE_DEFAULT -> when (PeerConnectionViewModel.clientMode) {
-                                    ClientMode.LYRICS_BS -> AppColors.TextColor
-                                    ClientMode.LYRICS_BW, ClientMode.CHORDS, ClientMode.CHORDS_NO_CAPO -> Color.Black
-                                    ClientMode.LYRICS_WB -> Color.White
-                                }
-                            },
+                            color = colors.text,
                             textAlign = textAlign
                         ),
                         modifier = Modifier

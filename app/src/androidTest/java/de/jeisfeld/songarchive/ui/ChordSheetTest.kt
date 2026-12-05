@@ -1,6 +1,7 @@
 package de.jeisfeld.songarchive.ui
 
 import android.content.res.Configuration
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.AnnotatedString
@@ -16,6 +17,8 @@ import androidx.compose.ui.unit.sp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import de.jeisfeld.songarchive.R
+import de.jeisfeld.songarchive.ui.theme.ViewerColorSetting
+import de.jeisfeld.songarchive.ui.theme.ViewerColors
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -28,6 +31,22 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class ChordSheetTest {
+    @Test
+    fun localChordPaletteColorsInlineCommentsAndAlternateChords() {
+        val markup = """{
+            "version":1,"title":"Morning River","comment":"(live)","details":[],
+            "lines":[{"kind":"chords","runs":[{"text":"Am","tone":"alternate"},{"text":" [F]","tone":"comment"}]}]
+        }"""
+        val colors = ViewerColors(mapOf(ViewerColorSetting.CHORDS to Color.Cyan, ViewerColorSetting.CHORD_COMMENTS to Color.Magenta))
+        val sheet = requireNotNull(resolveChordSheet(null, markup, null, colors)).transpose(2)
+
+        assertEquals(Color.Magenta, sheet.title.spanStyles.single().item.color)
+        val chords = sheet.lines.single().text
+        assertEquals("Bm [F]", chords.text)
+        assertEquals(Color.Cyan, chords.spanStyles.first().item.color)
+        assertEquals(Color.Magenta, chords.spanStyles.last().item.color)
+    }
+
     @Test
     fun transposeArrowsAddMoreSpaceBetweenTheFifthAndSemitoneButtons() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext

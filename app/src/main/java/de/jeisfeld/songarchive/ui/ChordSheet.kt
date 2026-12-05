@@ -72,6 +72,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.jeisfeld.songarchive.CHORD_CAPO_RANGE
 import de.jeisfeld.songarchive.R
+import de.jeisfeld.songarchive.ui.theme.ViewerColorSetting
+import de.jeisfeld.songarchive.ui.theme.ViewerColors
 import org.json.JSONException
 import org.json.JSONObject
 import kotlin.math.ceil
@@ -87,7 +89,7 @@ internal data class ChordSheet(
     val lines: List<ChordSheetLine>
 ) {
     companion object {
-        fun parse(markup: String?): ChordSheet? {
+        fun parse(markup: String?, colors: ViewerColors = ViewerColors.Default): ChordSheet? {
             if (markup.isNullOrBlank()) return null
             return try {
                 val sheet = JSONObject(markup)
@@ -111,7 +113,7 @@ internal data class ChordSheet(
                             if (isComment) pushStringAnnotation(chordLineCommentTag, "")
                             withStyle(
                                 SpanStyle(
-                                    color = chordSheetColor(tone, Color.Unspecified),
+                                    color = colors.chordSheetColor(tone, Color.Unspecified),
                                     fontFamily = chordCommentFont.takeIf { isComment },
                                     fontWeight = if (isComment) FontWeight.Normal else FontWeight.Bold.takeIf { run.optBoolean("bold") },
                                     fontStyle = FontStyle.Italic.takeIf { run.optBoolean("italic") },
@@ -137,7 +139,7 @@ internal data class ChordSheet(
                         append(title)
                         if (comment.isNotEmpty()) {
                             pushStringAnnotation(headingCommentTag, "")
-                            withStyle(SpanStyle(color = chordSheetColor("comment"), fontFamily = chordCommentFont, fontWeight = FontWeight.Normal)) {
+                            withStyle(SpanStyle(color = colors[ViewerColorSetting.CHORD_COMMENTS], fontFamily = chordCommentFont, fontWeight = FontWeight.Normal)) {
                                 append(if (title.isEmpty()) comment else " $comment")
                             }
                             pop()
@@ -212,15 +214,13 @@ internal data class ChordSheetLine(
     val alignLyrics: Boolean = true
 )
 
-private val SheetInk = Color(0xFF171717)
-
-private fun chordSheetColor(tone: String, default: Color = SheetInk) = when (tone) {
-    "chords" -> Color(0xFF00649E)
-    "note" -> Color(0xFFA61B1B)
-    "pitch" -> Color(0xFF806000)
-    "detail" -> Color(0xFF16704B)
-    "comment" -> Color(0xFF757575)
-    "alternate" -> Color(0xFF62ACE6)
+private fun ViewerColors.chordSheetColor(tone: String, default: Color = this[ViewerColorSetting.CHORD_LYRICS]) = when (tone) {
+    "chords" -> this[ViewerColorSetting.CHORDS]
+    "note" -> get(ViewerColorSetting.CHORD_COMMENTS, Color(0xFFA61B1B))
+    "pitch" -> this[ViewerColorSetting.CHORD_PITCH]
+    "detail" -> this[ViewerColorSetting.CHORD_DETAILS]
+    "comment" -> this[ViewerColorSetting.CHORD_COMMENTS]
+    "alternate" -> get(ViewerColorSetting.CHORDS, Color(0xFF62ACE6))
     else -> default
 }
 
@@ -273,6 +273,7 @@ private fun AnnotatedString.withoutComments(tag: String): AnnotatedString {
 @Composable
 internal fun ChordSheetContent(
     sourceSheet: ChordSheet,
+    colors: ViewerColors,
     showControls: Boolean,
     showCapo: Boolean,
     showCapoInFocus: Boolean,
@@ -308,10 +309,10 @@ internal fun ChordSheetContent(
     val cutout = WindowInsets.displayCutout
 
     SubcomposeLayout(Modifier.fillMaxSize()) { constraints ->
-        val natural = subcompose("natural") { ChordSheetPage(sheet, naturalWidth.toDp(), 1f) }
+        val natural = subcompose("natural") { ChordSheetPage(sheet, colors, naturalWidth.toDp(), 1f) }
             .single().measure(Constraints.fixedWidth(naturalWidth))
         val displayed = if (showControls) natural else subcompose("focused") {
-            ChordSheetPage(displayedSheet, displayedWidth.toDp(), 1f)
+            ChordSheetPage(displayedSheet, colors, displayedWidth.toDp(), 1f)
         }.single().measure(Constraints.fixedWidth(displayedWidth))
         val window = IntSize(constraints.maxWidth, constraints.maxHeight)
         val horizontalPadding = 2 * sidePadding.roundToPx()
@@ -348,7 +349,7 @@ internal fun ChordSheetContent(
             LaunchedEffect(fit.landscape) { onLandscapeSheet(fit.landscape) }
             key(showControls) {
                 PannableChordSheet(
-                    displayedSheet, fittedWidth.toDp(), fittedScale, landscapeHeight, fittedArea,
+                    displayedSheet, colors, fittedWidth.toDp(), fittedScale, landscapeHeight, fittedArea,
                     capoMenu = if (showCapo && (showControls || showCapoInFocus)) {
                         { expanded, onDismiss -> ChordCapoMenu(expanded, onDismiss, capo, capoOverride != null, onCapoChange) }
                     } else null
@@ -408,7 +409,7 @@ internal fun fitChordSheetWidth(
 
 @Composable
 private fun PannableChordSheet(
-    sheet: ChordSheet, width: Dp, fittedScale: Float, landscapeHeight: Int, fittedArea: IntRect,
+    sheet: ChordSheet, colors: ViewerColors, width: Dp, fittedScale: Float, landscapeHeight: Int, fittedArea: IntRect,
     capoMenu: (@Composable (Boolean, () -> Unit) -> Unit)?
 ) {
     var transform by remember { mutableStateOf(ChordSheetTransform()) }
@@ -418,7 +419,7 @@ private fun PannableChordSheet(
     Layout(
         content = {
             ChordSheetPage(
-                sheet, width, fittedScale, Modifier.onSizeChanged { pageSize = it },
+                sheet, colors, width, fittedScale, Modifier.onSizeChanged { pageSize = it },
                 landscapeHeight = landscapeHeight,
                 capoMenu = capoMenu
             )
@@ -522,6 +523,7 @@ internal fun chordPairGap(availableHeight: Int, sheetHeight: Int, pairCount: Int
 @Composable
 private fun ChordSheetPage(
     sheet: ChordSheet,
+    colors: ViewerColors,
     width: Dp,
     scale: Float,
     modifier: Modifier = Modifier,
@@ -531,7 +533,7 @@ private fun ChordSheetPage(
     val density = LocalDensity.current
     val rowStyle = chordRowStyle.scaled(density, scale)
     val asideStyle = chordAsideStyle.scaled(density, scale)
-    val noteStyle = chordNoteStyle.scaled(density, scale).copy(color = chordSheetColor("note"))
+    val noteStyle = chordNoteStyle.scaled(density, scale).copy(color = colors.chordSheetColor("note"))
     val noteAutoSize = TextAutoSize.StepBased(minFontSize = 0.1.sp, maxFontSize = noteStyle.fontSize, stepSize = 0.1.sp)
     val columnGap = chordColumnGap * scale
     val lyricOverlap = chordLyricOverlap * scale
@@ -544,7 +546,7 @@ private fun ChordSheetPage(
     Layout(
         modifier = modifier,
         content = {
-            ChordSheetHeading(sheet, width, scale, capoMenu)
+            ChordSheetHeading(sheet, colors, width, scale, capoMenu)
             Spacer(Modifier.height(12.dp * scale))
             sheet.lines.forEachIndexed { index, line ->
                 val nextKind = sheet.lines.getOrNull(index + 1)?.kind
@@ -581,13 +583,17 @@ private fun ChordSheetPage(
                             overflow = TextOverflow.Clip
                         )
                     } else {
-                        Text(text, textModifier, color = chordSheetColor(line.kind), style = rowStyle, softWrap = false)
+                        Text(text, textModifier, color = colors.chordSheetColor(line.kind), style = rowStyle, softWrap = false)
                     }
                     if (line.aside.isNotEmpty()) {
                         Text(
                             line.aside,
                             modifier = Modifier.padding(start = columnGap).alignByBaseline(),
-                            color = if (line.asideTone == "pitch") Color(0xFFBF8F00) else Color(0xFF5F5537),
+                            color = if (line.asideTone == "pitch") {
+                                colors.get(ViewerColorSetting.CHORD_PITCH, Color(0xFFBF8F00))
+                            } else {
+                                colors.get(ViewerColorSetting.CHORD_COMMENTS, Color(0xFF5F5537))
+                            },
                             style = asideStyle,
                             softWrap = false
                         )
@@ -613,7 +619,8 @@ private fun ChordSheetPage(
 
 @Composable
 private fun ChordSheetHeading(
-    sheet: ChordSheet, width: Dp, scale: Float, capoMenu: (@Composable (Boolean, () -> Unit) -> Unit)?
+    sheet: ChordSheet, colors: ViewerColors, width: Dp, scale: Float,
+    capoMenu: (@Composable (Boolean, () -> Unit) -> Unit)?
 ) {
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
@@ -647,7 +654,7 @@ private fun ChordSheetHeading(
         Text(
             sheet.title,
             Modifier.alignByBaseline(),
-            color = SheetInk,
+            color = colors[ViewerColorSetting.CHORD_LYRICS],
             style = baseTitleStyle.scaled(density, headingScale),
             maxLines = 1,
             softWrap = false
@@ -656,7 +663,7 @@ private fun ChordSheetHeading(
             Text(
                 creditText,
                 Modifier.weight(1f).alignByBaseline(),
-                color = chordSheetColor("detail"),
+                color = colors[ViewerColorSetting.CHORD_DETAILS],
                 style = detailsStyle,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
@@ -675,7 +682,7 @@ private fun ChordSheetHeading(
                         role = Role.Button,
                         onClick = { expanded = true }
                     ),
-                    color = chordSheetColor("detail"),
+                    color = colors[ViewerColorSetting.CHORD_DETAILS],
                     style = detailsStyle,
                     textAlign = TextAlign.End,
                     maxLines = 1,
