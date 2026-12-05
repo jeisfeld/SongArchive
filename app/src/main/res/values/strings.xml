@@ -51,6 +51,9 @@
     <string name="sync_failed">Download failed!</string>
     <string name="syncing">Downloading song information…</string>
     <string name="configure_battery_optimizations">Configure battery optimizations</string>
+    <string name="battery_settings_app_info_hint">In App info, tap Battery or App battery usage.</string>
+    <string name="battery_settings_list_hint">Select %1$s in the battery optimization list.</string>
+    <string name="battery_settings_manual_hint">In system Settings, open Apps → %1$s → Battery.</string>
     <string name="update_available_title">Update available</string>
     <string name="update_available_text">There is an update of song information available. Do you want to download it?</string>
 

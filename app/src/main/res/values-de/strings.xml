@@ -52,6 +52,9 @@
     <string name="sync_failed">Download fehlgeschlagen!</string>
     <string name="syncing">Lade die Liedinformationen…</string>
     <string name="configure_battery_optimizations">Batterieoptimierung konfigurieren</string>
+    <string name="battery_settings_app_info_hint">Tippe in der App-Info auf „Akku“ oder „Akkunutzung der App“.</string>
+    <string name="battery_settings_list_hint">Wähle %1$s in der Liste zur Akku-Optimierung aus.</string>
+    <string name="battery_settings_manual_hint">Öffne in den Systemeinstellungen „Apps“ → %1$s → „Akku“.</string>
     <string name="update_available_title">Aktualisierung verfügbar</string>
     <string name="update_available_text">Es gibt eine Aktualisierung der Liedinformationen? Willst Du sie jetzt herunterladen?</string>
 

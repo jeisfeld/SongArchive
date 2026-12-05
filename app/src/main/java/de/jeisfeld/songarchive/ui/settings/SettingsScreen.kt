@@ -1,9 +1,8 @@
 package de.jeisfeld.songarchive.ui.settings
 
-import android.content.Intent
-import android.provider.Settings
 import android.text.format.DateFormat
 import android.text.format.Formatter
+import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -206,8 +205,14 @@ fun SettingsScreen(viewModel: SettingsViewModel, onClose: () -> Unit) {
             Spacer(modifier = Modifier.padding(dimensionResource(id = R.dimen.spacing_small)))
 
             TextButton(onClick = {
-                val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-                context.startActivity(intent)
+                val appName = context.getString(R.string.app_name)
+                val hint = when (openBatteryOptimizationSettings(context.packageName, context::startActivity)) {
+                    BatterySettingsPage.APP_BATTERY_USAGE -> null
+                    BatterySettingsPage.APP_INFO -> context.getString(R.string.battery_settings_app_info_hint)
+                    BatterySettingsPage.OPTIMIZATION_LIST -> context.getString(R.string.battery_settings_list_hint, appName)
+                    null -> context.getString(R.string.battery_settings_manual_hint, appName)
+                }
+                if (hint != null) Toast.makeText(context, hint, Toast.LENGTH_LONG).show()
             }) {
                 Text(stringResource(id = R.string.configure_battery_optimizations))
             }
