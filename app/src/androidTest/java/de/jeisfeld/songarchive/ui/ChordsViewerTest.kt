@@ -2,6 +2,9 @@ package de.jeisfeld.songarchive.ui
 
 import android.content.Intent
 import android.view.KeyEvent
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
@@ -10,6 +13,7 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.room.withTransaction
 import androidx.test.core.app.ActivityScenario
@@ -31,6 +35,7 @@ import de.jeisfeld.songarchive.network.EXTRA_TRANSPOSE_CAPO
 import de.jeisfeld.songarchive.ui.favoritelists.FavoriteListSongsActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -43,6 +48,32 @@ class ChordsViewerTest {
     val compose = createEmptyComposeRule()
 
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
+
+    @Test
+    fun tallChordSheetUsesTheAvailableWidthAndCanScrollToTheLastRow() {
+        val chords = "Am        Dm        F     G"
+        val lyrics = (1..48).joinToString(",") {
+            """{"kind":"lyrics","runs":[{"text":"Verse $it"}]}"""
+        }
+        val tallMarkup = """{"version":1,"title":"Verses","details":[],"lines":[
+            {"kind":"chords","runs":[{"text":"$chords"}]},$lyrics
+        ]}"""
+        val intent = Intent(context, ChordsViewerActivity::class.java)
+            .putExtra("STYLE", DisplayStyle.STANDARD)
+            .putExtra(EXTRA_CHORD_MARKUP, tallMarkup)
+
+        ActivityScenario.launch<ChordsViewerActivity>(intent).use {
+            val sheet = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
+            val opening = compose.onNodeWithText(chords).assertIsDisplayed().fetchSemanticsNode()
+            val viewport = sheet.fetchSemanticsNode()
+            assertTrue(opening.boundsInRoot.width >= viewport.boundsInRoot.width * 0.85f)
+
+            val maxScroll = viewport.config[SemanticsProperties.VerticalScrollAxisRange].maxValue()
+            assertTrue(maxScroll > 0f)
+            sheet.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, maxScroll) }
+            compose.onNodeWithText("Verse 48").assertIsDisplayed()
+        }
+    }
 
     @Test
     fun tappingReceivedChordsShowsTheSharedOffsetAndLocalSongControls() {

@@ -214,6 +214,15 @@ internal data class ChordSheetLine(
     val alignLyrics: Boolean = true
 )
 
+internal fun ChordSheetLine.displayText(): AnnotatedString {
+    val end = text.text.indexOfLast { !it.isWhitespace() } + 1
+    return when (end) {
+        0 -> AnnotatedString(" ")
+        text.length -> text
+        else -> text.subSequence(0, end)
+    }
+}
+
 private fun ViewerColors.chordSheetColor(tone: String, default: Color = this[ViewerColorSetting.CHORD_LYRICS]) = when (tone) {
     "chords" -> this[ViewerColorSetting.CHORDS]
     "note" -> get(ViewerColorSetting.CHORD_COMMENTS, Color(0xFFA61B1B))
@@ -311,54 +320,38 @@ internal fun ChordSheetContent(
     SubcomposeLayout(Modifier.fillMaxSize()) { constraints ->
         val natural = subcompose("natural") { ChordSheetPage(sheet, colors, naturalWidth.toDp(), 1f) }
             .single().measure(Constraints.fixedWidth(naturalWidth))
-        val displayed = if (showControls) natural else subcompose("focused") {
-            ChordSheetPage(displayedSheet, colors, displayedWidth.toDp(), 1f)
-        }.single().measure(Constraints.fixedWidth(displayedWidth))
         val window = IntSize(constraints.maxWidth, constraints.maxHeight)
-        val horizontalPadding = 2 * sidePadding.roundToPx()
-        val verticalPadding = topPadding.roundToPx() + bottomPadding.roundToPx()
         val cutoutSafeArea = IntRect(
             cutout.getLeft(this, layoutDirection),
             cutout.getTop(this),
             window.width - cutout.getRight(this, layoutDirection),
             window.height - cutout.getBottom(this)
         )
-        val fit = chordSheetFit(
-            sheet = IntSize(displayed.width, displayed.height),
-            window = window,
-            horizontalPadding = horizontalPadding,
-            verticalPadding = verticalPadding,
-            hasNotes = hasNotes,
-            landscape = natural.width > natural.height,
-            cutoutSafeArea = cutoutSafeArea
+        val viewport = chordSheetViewport(IntSize(natural.width, natural.height), window, cutoutSafeArea)
+        val fittedArea = IntRect(
+            viewport.cutoutSafeArea.left + sidePadding.roundToPx(),
+            viewport.cutoutSafeArea.top + topPadding.roundToPx(),
+            viewport.cutoutSafeArea.right - sidePadding.roundToPx(),
+            viewport.cutoutSafeArea.bottom - bottomPadding.roundToPx()
         )
-        val availableWidth = fit.cutoutSafeArea.width - horizontalPadding - 2
-        // Keep an intentionally oversized sheet pannable when the scale floor determines its size.
-        val widthLimit = availableWidth.takeIf { it > 1 && fit.scale <= it.toFloat() / displayedWidth }
-        val (fittedScale, fittedWidth) = fitChordSheetWidth(fit.scale, widthLimit) { scale ->
+        val minimumScale = if (viewport.landscape && hasNotes) 0.65f else 0.8f
+        val widthFit = fitChordSheetWidth(displayedWidth, fittedArea.width, minimumScale) { scale ->
             if (scale == 1f) displayedWidth else measureChordSheetWidth(displayedSheet, measurer, density, scale)
         }
-        val fittedArea = IntRect(
-            fit.cutoutSafeArea.left + sidePadding.roundToPx(),
-            fit.cutoutSafeArea.top + topPadding.roundToPx(),
-            fit.cutoutSafeArea.right - sidePadding.roundToPx(),
-            fit.cutoutSafeArea.bottom - bottomPadding.roundToPx()
-        )
-        val landscapeHeight = if (fit.landscape) fittedArea.height else 0
         val page = subcompose("fitted") {
-            LaunchedEffect(fit.landscape) { onLandscapeSheet(fit.landscape) }
+            LaunchedEffect(viewport.landscape) { onLandscapeSheet(viewport.landscape) }
             key(showControls) {
                 PannableChordSheet(
-                    displayedSheet, colors, fittedWidth.toDp(), fittedScale, landscapeHeight, fittedArea,
+                    displayedSheet, colors, widthFit, viewport.landscape, fittedArea,
                     capoMenu = if (showCapo && (showControls || showCapoInFocus)) {
                         { expanded, onDismiss -> ChordCapoMenu(expanded, onDismiss, capo, capoOverride != null, onCapoChange) }
                     } else null
                 )
             }
-        }.single().measure(Constraints.fixed(fit.viewport.width, fit.viewport.height))
+        }.single().measure(Constraints.fixed(viewport.size.width, viewport.size.height))
 
         layout(window.width, window.height) {
-            if (fit.sideways) {
+            if (viewport.sideways) {
                 page.placeWithLayer((window.width - page.width) / 2, (window.height - page.height) / 2) {
                     rotationZ = 90f
                 }
@@ -377,7 +370,7 @@ internal fun measureChordSheetWidth(sheet: ChordSheet, measurer: TextMeasurer, d
         val columnGap = (chordColumnGap * scale).roundToPx()
         val widestRow = sheet.lines.maxOfOrNull { line ->
             val mainWidth = if (line.kind == "note") 0 else {
-                measurer.measure(line.text.ifEmpty { AnnotatedString(" ") }, rowStyle, softWrap = false).size.width
+                measurer.measure(line.displayText(), rowStyle, softWrap = false).size.width
             }
             val asideWidth = if (line.aside.isEmpty()) 0 else {
                 columnGap + measurer.measure(line.aside, asideStyle, softWrap = false).size.width
@@ -389,37 +382,39 @@ internal fun measureChordSheetWidth(sheet: ChordSheet, measurer: TextMeasurer, d
         maxOf(minWidth, widestRow + inkPadding)
     }
 
+internal data class ChordSheetWidthFit(val width: Int, val fontScale: Float, val layerScale: Float) {
+    fun fittedSize(size: IntSize): IntSize =
+        IntSize((size.width * layerScale).roundToInt(), (size.height * layerScale).roundToInt())
+}
+
 internal fun fitChordSheetWidth(
-    preferredScale: Float,
-    widthLimit: Int?,
+    naturalWidth: Int,
+    availableWidth: Int,
+    minimumScale: Float,
     measureWidth: (Float) -> Int
-): Pair<Float, Int> {
-    var scale = preferredScale
-    var width = measureWidth(scale)
-    if (widthLimit != null) {
-        repeat(3) {
-            if (width <= widthLimit) return scale to width
-            // Glyph advances and the column gap can round differently at each font size.
-            scale *= (widthLimit - 1).toFloat() / width
-            width = measureWidth(scale)
-        }
-    }
-    return scale to width
+): ChordSheetWidthFit {
+    val fontScale = (availableWidth.toFloat() / naturalWidth).coerceAtLeast(minimumScale)
+    val width = measureWidth(fontScale)
+    // Correct glyph rounding uniformly so chord and lyric columns keep the same alignment.
+    val layerScale = (availableWidth.toFloat() / width).coerceAtLeast(minimumScale / fontScale)
+    return ChordSheetWidthFit(width, fontScale, layerScale)
 }
 
 @Composable
 private fun PannableChordSheet(
-    sheet: ChordSheet, colors: ViewerColors, width: Dp, fittedScale: Float, landscapeHeight: Int, fittedArea: IntRect,
+    sheet: ChordSheet, colors: ViewerColors, widthFit: ChordSheetWidthFit, landscape: Boolean, fittedArea: IntRect,
     capoMenu: (@Composable (Boolean, () -> Unit) -> Unit)?
 ) {
     var transform by remember { mutableStateOf(ChordSheetTransform()) }
     var pageSize by remember { mutableStateOf(IntSize.Zero) }
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
+    val width = with(LocalDensity.current) { widthFit.width.toDp() }
+    val landscapeHeight = if (landscape) (fittedArea.height / widthFit.layerScale).roundToInt() else 0
 
     Layout(
         content = {
             ChordSheetPage(
-                sheet, colors, width, fittedScale, Modifier.onSizeChanged { pageSize = it },
+                sheet, colors, width, widthFit.fontScale, Modifier.onSizeChanged { pageSize = it },
                 landscapeHeight = landscapeHeight,
                 capoMenu = capoMenu
             )
@@ -427,38 +422,39 @@ private fun PannableChordSheet(
         modifier = Modifier.fillMaxSize()
             .clipToBounds()
             .onSizeChanged { viewportSize = it }
-            .pointerInput(sheet, fittedArea, fittedScale) {
+            .pointerInput(sheet, fittedArea, widthFit) {
                 detectTransformGestures { centroid, pan, zoom, _ ->
-                    transform = transform.update(pageSize, size, centroid, pan, zoom, fittedArea)
+                    transform = transform.update(widthFit.fittedSize(pageSize), size, centroid, pan, zoom, fittedArea)
                 }
             }
             .semantics {
-                val scrollWidth = { (pageSize.width * transform.scale - viewportSize.width).coerceAtLeast(0f) }
-                val scrollHeight = { (pageSize.height * transform.scale - viewportSize.height).coerceAtLeast(0f) }
+                val scrollWidth = { (widthFit.fittedSize(pageSize).width * transform.scale - fittedArea.width).coerceAtLeast(0f) }
+                val scrollHeight = { (widthFit.fittedSize(pageSize).height * transform.scale - fittedArea.height).coerceAtLeast(0f) }
+                val origin = { transform.origin(widthFit.fittedSize(pageSize), viewportSize, fittedArea) }
                 horizontalScrollAxisRange = ScrollAxisRange(
-                    value = { (-transform.origin(pageSize, viewportSize, fittedArea).x).coerceIn(0f, scrollWidth()) },
+                    value = { (fittedArea.left - origin().x).coerceIn(0f, scrollWidth()) },
                     maxValue = scrollWidth
                 )
                 verticalScrollAxisRange = ScrollAxisRange(
-                    value = { (-transform.origin(pageSize, viewportSize, fittedArea).y).coerceIn(0f, scrollHeight()) },
+                    value = { (fittedArea.top - origin().y).coerceIn(0f, scrollHeight()) },
                     maxValue = scrollHeight
                 )
                 scrollBy { x, y ->
-                    val previous = transform.origin(pageSize, viewportSize, fittedArea)
-                    transform = transform.update(pageSize, viewportSize, Offset.Zero, Offset(-x, -y), 1f, fittedArea)
-                    transform.origin(pageSize, viewportSize, fittedArea) != previous
+                    val previous = origin()
+                    transform = transform.update(widthFit.fittedSize(pageSize), viewportSize, Offset.Zero, Offset(-x, -y), 1f, fittedArea)
+                    origin() != previous
                 }
             }
     ) { measurables, constraints ->
         val viewport = IntSize(constraints.maxWidth, constraints.maxHeight)
         val page = measurables.single().measure(Constraints.fixedWidth(width.roundToPx()))
-        val measuredSize = IntSize(page.width, page.height)
+        val fittedSize = widthFit.fittedSize(IntSize(page.width, page.height))
         layout(viewport.width, viewport.height) {
             page.placeWithLayer(0, 0) {
-                val origin = transform.origin(measuredSize, viewport, fittedArea)
+                val origin = transform.origin(fittedSize, viewport, fittedArea)
                 transformOrigin = TransformOrigin(0f, 0f)
-                scaleX = transform.scale
-                scaleY = transform.scale
+                scaleX = transform.scale * widthFit.layerScale
+                scaleY = scaleX
                 translationX = origin.x
                 translationY = origin.y
             }
@@ -486,23 +482,19 @@ internal data class ChordSheetTransform(val scale: Float = 1f, private val offse
 
 private fun IntSize.fullArea(): IntRect = IntRect(0, 0, width, height)
 
-internal data class ChordSheetFit(
+internal data class ChordSheetViewport(
     val landscape: Boolean,
     val sideways: Boolean,
-    val viewport: IntSize,
-    val cutoutSafeArea: IntRect,
-    val scale: Float
+    val size: IntSize,
+    val cutoutSafeArea: IntRect
 )
 
-internal fun chordSheetFit(
-    sheet: IntSize,
+internal fun chordSheetViewport(
+    naturalSize: IntSize,
     window: IntSize,
-    horizontalPadding: Int,
-    verticalPadding: Int,
-    hasNotes: Boolean = false,
-    landscape: Boolean = sheet.width > sheet.height,
     cutoutSafeArea: IntRect = window.fullArea()
-): ChordSheetFit {
+): ChordSheetViewport {
+    val landscape = naturalSize.width > naturalSize.height
     val sideways = landscape && window.width < window.height
     val viewport = if (sideways) IntSize(window.height, window.width) else window
     // Translate the physical safe area into the sheet's coordinates for the 90° rotation.
@@ -510,11 +502,7 @@ internal fun chordSheetFit(
         cutoutSafeArea.top, window.width - cutoutSafeArea.right,
         cutoutSafeArea.bottom, window.width - cutoutSafeArea.left
     ) else cutoutSafeArea
-    val widthScale = (safeArea.width - horizontalPadding - 2).toFloat() / sheet.width
-    val heightScale = (safeArea.height - verticalPadding - 2).toFloat() / sheet.height
-    // Give wide sheets with extra verses more room to fit a short landscape window.
-    val minimumScale = if (landscape && hasNotes) 0.65f else 0.8f
-    return ChordSheetFit(landscape, sideways, viewport, safeArea, minOf(widthScale, heightScale).coerceAtLeast(minimumScale))
+    return ChordSheetViewport(landscape, sideways, viewport, safeArea)
 }
 
 internal fun chordPairGap(availableHeight: Int, sheetHeight: Int, pairCount: Int, maxGap: Int): Int =
@@ -570,7 +558,7 @@ private fun ChordSheetPage(
                     ),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    val text = line.text.ifEmpty { AnnotatedString(" ") }
+                    val text = line.displayText()
                     val textModifier = Modifier.weight(1f).alignByBaseline()
                     if (isNote) {
                         BasicText(

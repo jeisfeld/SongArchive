@@ -1,12 +1,16 @@
 package de.jeisfeld.songarchive.ui
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.roundToInt
 
 class ChordSheetFitTest {
     @Test
@@ -17,23 +21,23 @@ class ChordSheetFitTest {
 
     @Test
     fun wideSheetUsesLandscapeBoundsEvenWhenWindowStaysInPortrait() {
-        val fit = chordSheetFit(IntSize(400, 120), IntSize(390, 840), 32, 60)
+        val viewport = chordSheetViewport(IntSize(400, 120), IntSize(390, 840))
 
-        assertTrue(fit.landscape)
-        assertTrue(fit.sideways)
-        assertEquals(IntSize(840, 390), fit.viewport)
-        assertEquals(806f / 400, fit.scale, 0.001f)
+        assertTrue(viewport.landscape)
+        assertTrue(viewport.sideways)
+        assertEquals(IntSize(840, 390), viewport.size)
     }
 
     @Test
     fun fitUsesCutoutSafeWidthWhileZoomedSheetCanMovePastTheScreenEdges() {
         val window = IntSize(1000, 600)
         val cutoutSafeArea = IntRect(80, 0, 1000, 600)
-        val fit = chordSheetFit(IntSize(1000, 200), window, 20, 56, cutoutSafeArea = cutoutSafeArea)
-        assertEquals(window, fit.viewport)
-        assertEquals(898f / 1000, fit.scale, 0.001f)
+        val viewport = chordSheetViewport(IntSize(1000, 200), window, cutoutSafeArea)
+        assertEquals(window, viewport.size)
 
         val fittedArea = IntRect(90, 48, 990, 592)
+        val widthFit = fitChordSheetWidth(1000, fittedArea.width, 0.8f) { (it * 1000).roundToInt() }
+        assertEquals(viewport.cutoutSafeArea.width - 20, widthFit.width)
         val page = IntSize(820, 180)
         val initial = ChordSheetTransform()
         assertEquals(Offset(90f, 230f), initial.origin(page, window, fittedArea))
@@ -47,59 +51,69 @@ class ChordSheetFitTest {
 
     @Test
     fun rotatingTheSheetMapsThePhysicalCutoutIntoItsFittedArea() {
-        val fit = chordSheetFit(
-            IntSize(800, 200), IntSize(390, 844), 8, 52,
+        val viewport = chordSheetViewport(
+            IntSize(800, 200), IntSize(390, 844),
             cutoutSafeArea = IntRect(4, 36, 380, 831)
         )
-        assertTrue(fit.sideways)
-        assertEquals(IntSize(844, 390), fit.viewport)
-        assertEquals(IntRect(36, 10, 831, 386), fit.cutoutSafeArea)
+        assertTrue(viewport.sideways)
+        assertEquals(IntSize(844, 390), viewport.size)
+        assertEquals(IntRect(36, 10, 831, 386), viewport.cutoutSafeArea)
     }
 
     @Test
-    fun landscapeWindowFitsToAvailableHeightWhenThatIsTheSmallerDimension() {
-        val fit = chordSheetFit(IntSize(400, 200), IntSize(1000, 390), 32, 60)
+    fun landscapeSheetUsesTheAvailableWidthAndCanPanToLowerRows() {
+        val viewport = chordSheetViewport(IntSize(400, 200), IntSize(1000, 390))
+        val fittedArea = IntRect(16, 48, 984, 378)
+        val fit = fitChordSheetWidth(400, fittedArea.width, 0.8f) { (it * 400).roundToInt() }
+        val page = fit.fittedSize(IntSize(fit.width, (200 * fit.fontScale).roundToInt()))
 
-        assertTrue(fit.landscape)
-        assertFalse(fit.sideways)
-        assertEquals(328f / 200, fit.scale, 0.001f)
-    }
-
-    @Test
-    fun wideSheetWithAdditionalVersesFitsAShortLandscapeViewport() {
-        val fit = chordSheetFit(IntSize(740, 447), IntSize(390, 844), 32, 60, hasNotes = true)
-
-        assertTrue(fit.sideways)
-        assertEquals(328f / 447, fit.scale, 0.001f)
+        assertTrue(viewport.landscape)
+        assertFalse(viewport.sideways)
+        assertEquals(fittedArea.width, page.width)
+        assertTrue(page.height > fittedArea.height)
+        assertEquals(Offset(16f, 48f), ChordSheetTransform().origin(page, viewport.size, fittedArea))
+        val scrolled = ChordSheetTransform().update(page, viewport.size, Offset.Zero, Offset(0f, -154f), 1f, fittedArea)
+        assertEquals(fittedArea.bottom.toFloat(), scrolled.origin(page, viewport.size, fittedArea).y + page.height, 0.001f)
     }
 
     @Test
     fun focusedSheetUsesTheFreedSpaceAndKeepsItsLandscapeOrientation() {
         val window = IntSize(420, 1000)
-        val full = chordSheetFit(IntSize(860, 400), window, 16, 52)
-        val focused = chordSheetFit(IntSize(384, 400), window, 16, 8, landscape = full.landscape)
+        val viewport = chordSheetViewport(IntSize(860, 400), window)
+        val availableWidth = viewport.cutoutSafeArea.width - 16
+        val full = fitChordSheetWidth(860, availableWidth, 0.8f) { (it * 860).roundToInt() }
+        val focused = fitChordSheetWidth(384, availableWidth, 0.8f) { (it * 384).roundToInt() }
 
-        assertTrue(focused.sideways)
-        assertEquals(full.viewport, focused.viewport)
-        assertTrue(focused.scale > full.scale)
+        assertTrue(viewport.sideways)
+        assertTrue(focused.fontScale > full.fontScale)
     }
 
     @Test
-    fun fittedWidthUsesActualMeasurementsWhenGlyphWidthsRoundDifferently() {
-        val (scale, width) = fitChordSheetWidth(1f, 400) { if (it >= 0.9f) 430 else 380 }
+    fun measuredWidthsAboveAndBelowTheEstimateFillTheSameWidth() {
+        for (measuredWidth in listOf(380, 430)) {
+            val fit = fitChordSheetWidth(400, 400, 0.8f) { measuredWidth }
 
-        assertTrue(scale < 0.9f)
-        assertEquals(380, width)
-        assertEquals(1f to 430, fitChordSheetWidth(1f, null) { 430 })
+            assertEquals(400f / measuredWidth, fit.layerScale, 0.001f)
+            assertEquals(IntSize(400, 800), fit.fittedSize(IntSize(measuredWidth, measuredWidth * 2)))
+        }
     }
 
     @Test
-    fun tallSheetStaysUprightAndKeepsEnoughTextSizeToScroll() {
-        val fit = chordSheetFit(IntSize(384, 1600), IntSize(390, 840), 32, 60)
+    fun oversizedRowsStayReadableAndCanPanSideways() {
+        val fit = fitChordSheetWidth(800, 400, 0.8f) { (it * 800).roundToInt() }
 
-        assertFalse(fit.landscape)
-        assertFalse(fit.sideways)
-        assertEquals(0.8f, fit.scale, 0.001f)
+        assertEquals(0.8f, fit.fontScale * fit.layerScale, 0.001f)
+        assertEquals(640, fit.fittedSize(IntSize(fit.width, 200)).width)
+    }
+
+    @Test
+    fun trailingSpacesDoNotWidenTheRenderedRows() {
+        val bold = SpanStyle(fontWeight = FontWeight.Bold)
+        val text = AnnotatedString("  Am    Dm   ", listOf(AnnotatedString.Range(bold, 8, 13)))
+        val row = ChordSheetLine("chords", text, "", "", null)
+
+        assertEquals("  Am    Dm", row.displayText().text)
+        assertEquals(listOf(AnnotatedString.Range(bold, 8, 10)), row.displayText().spanStyles)
     }
 
     @Test

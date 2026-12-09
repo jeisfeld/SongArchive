@@ -96,8 +96,7 @@ in the space between the title and capo, and aligns the capo with the right
 edge. It scales the headline separately so it fits on one line. Text styled as
 a comment in the title field in Word becomes the separate `comment` string.
 Red additional text uses a smaller font than the chords and lyrics, and each
-red line shrinks further if needed to fit its row. Wide sheets with additional
-verses can scale further to fit a short landscape display. The viewer adds
+red line shrinks further if needed to fit its row. The viewer adds
 space around additional text and between Word paragraphs created with Return.
 Lines separated by Shift+Return stay together. The admin chord viewer shows a notice
 when an older import lacks the paragraph markers for consecutive lines. To
@@ -127,9 +126,11 @@ sheet has keyboard focus.
 
 Phone-sized views use smaller side and bottom margins to give the sheet more
 room. Wide sheets use landscape. Browsers and Android windows that stay in portrait
-rotate the sheet within the viewer. On Android, the initial fit aligns to the
-left edge of the safe area, and the viewer controls avoid display cutouts.
-Zooming and panning can use the full screen.
+rotate the sheet within the viewer. Android fits the initial view to the
+available width inside the safe area and keeps very wide sheets readable at a
+minimum text size. Taller sheets start at the top and can be panned vertically.
+Trailing spaces in chord and lyric rows do not count toward the fitted width.
+The viewer controls avoid display cutouts. Zooming and panning can use the full screen.
 When a wide sheet has spare height, the viewer uses some of it between a lyric
 line and the next chord line.
 Long or dense sheets can scroll at the fitted size, with the chord and lyric
