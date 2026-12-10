@@ -4,7 +4,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
 import android.os.Bundle
-import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -62,7 +61,6 @@ import de.jeisfeld.songarchive.network.PeerConnectionAction
 import de.jeisfeld.songarchive.network.PeerConnectionService
 import de.jeisfeld.songarchive.network.PeerConnectionViewModel
 import de.jeisfeld.songarchive.ui.theme.AppColors
-import de.jeisfeld.songarchive.ui.theme.AppTheme
 
 class MainActivity : AppCompatActivity() {
     lateinit var viewModel: SongViewModel
@@ -76,11 +74,7 @@ class MainActivity : AppCompatActivity() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) RECEIVER_EXPORTED else 0
         )
 
-        setContent {
-            AppTheme {
-                MainScreen(viewModel)
-            }
-        }
+        setAppScreenContent { MainScreen(viewModel) }
         @Suppress("DEPRECATION")
         val song: Song? = intent.getParcelableExtra("SONG")
         song?.let {

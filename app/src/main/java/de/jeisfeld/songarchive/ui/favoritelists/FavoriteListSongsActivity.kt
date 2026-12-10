@@ -2,14 +2,13 @@ package de.jeisfeld.songarchive.ui.favoritelists
 
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
-import androidx.activity.compose.setContent
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import de.jeisfeld.songarchive.db.FavoriteListViewModel
 import de.jeisfeld.songarchive.db.SongViewModel
 import de.jeisfeld.songarchive.db.FavoriteList
 import de.jeisfeld.songarchive.db.FavoriteListSongWithSong
-import de.jeisfeld.songarchive.ui.theme.AppTheme
+import de.jeisfeld.songarchive.ui.setAppScreenContent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -26,16 +25,14 @@ class FavoriteListSongsActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val favoriteList = withContext(Dispatchers.IO) { favViewModel.getList(listId) }
             val entries: List<FavoriteListSongWithSong> = withContext(Dispatchers.IO) { favViewModel.getSongEntries(listId) }
-            setContent {
-                AppTheme {
-                    FavoriteListSongsScreen(
-                        songViewModel,
-                        favViewModel,
-                        listId,
-                        favoriteList ?: FavoriteList(id = listId, name = listName),
-                        entries
-                    ) { finish() }
-                }
+            setAppScreenContent {
+                FavoriteListSongsScreen(
+                    songViewModel,
+                    favViewModel,
+                    listId,
+                    favoriteList ?: FavoriteList(id = listId, name = listName),
+                    entries
+                ) { finish() }
             }
         }
     }

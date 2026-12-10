@@ -2,12 +2,11 @@ package de.jeisfeld.songarchive.ui.favoritelists
 
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
-import androidx.activity.compose.setContent
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.lifecycle.ViewModelProvider
 import de.jeisfeld.songarchive.db.FavoriteListViewModel
-import de.jeisfeld.songarchive.ui.theme.AppTheme
+import de.jeisfeld.songarchive.ui.setAppScreenContent
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -39,18 +38,16 @@ class FavoriteListImportActivity: AppCompatActivity() {
             )
         }
         val viewModel = ViewModelProvider(this)[FavoriteListViewModel::class.java]
-        setContent {
-            AppTheme {
-                if (payload == null) {
-                    AlertDialog(
-                        onDismissRequest = ::finish,
-                        title = { Text(stringResource(R.string.import_favorite_list)) },
-                        text = { Text(stringResource(R.string.invalid_favorite_list_link)) },
-                        confirmButton = { TextButton(onClick = ::finish) { Text(stringResource(R.string.ok)) } }
-                    )
-                } else {
-                    ImportDialog(payload, viewModel, ::finish)
-                }
+        setAppScreenContent {
+            if (payload == null) {
+                AlertDialog(
+                    onDismissRequest = ::finish,
+                    title = { Text(stringResource(R.string.import_favorite_list)) },
+                    text = { Text(stringResource(R.string.invalid_favorite_list_link)) },
+                    confirmButton = { TextButton(onClick = ::finish) { Text(stringResource(R.string.ok)) } }
+                )
+            } else {
+                ImportDialog(payload, viewModel, ::finish)
             }
         }
     }
