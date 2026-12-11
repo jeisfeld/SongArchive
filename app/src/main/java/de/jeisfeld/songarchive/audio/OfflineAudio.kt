@@ -1,6 +1,7 @@
 package de.jeisfeld.songarchive.audio
 
 import android.content.Context
+import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.Build
@@ -115,6 +116,19 @@ internal class OfflineAudio private constructor(private val context: Context) {
         }
     }
 
+    fun syncAfterSongUpdate() {
+        synchronized(lock) {
+            val current = settings.value
+            if (!current.enabled) return
+            val connectivity = context.getSystemService(ConnectivityManager::class.java)
+            val network = connectivity.activeNetwork ?: return
+            val capabilities = connectivity.getNetworkCapabilities(network) ?: return
+            if (!capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) return
+            if (current.wifiOnly && !capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) return
+            enqueue(current, ExistingWorkPolicy.REPLACE)
+        }
+    }
+
     private fun schedulePeriodic(current: OfflineAudioSettings) {
         if (!current.enabled) {
             workManager.cancelUniqueWork(PERIODIC_WORK)
@@ -198,6 +212,17 @@ internal class OfflineAudio private constructor(private val context: Context) {
             true
         }
 
+    fun prune(generation: Long, filenames: List<String>) {
+        synchronized(lock) {
+            if (!isCurrent(generation)) return
+            try {
+                pruneAudioFiles(directory, filenames)
+            } finally {
+                refreshDownloads()
+            }
+        }
+    }
+
     fun report(generation: Long, status: AudioSyncStatus, checked: Int = 0, total: Int = 0) {
         synchronized(lock) {
             if (isCurrent(generation)) _progress.value = AudioSyncProgress(status, checked, total)
@@ -233,6 +258,20 @@ internal class OfflineAudio private constructor(private val context: Context) {
             instance ?: OfflineAudio(context.applicationContext).also { instance = it }
         }
     }
+}
+
+private val downloadedAudioName = Regex("[0-9a-f]{64}\\.mp3")
+
+internal fun pruneAudioFiles(directory: File, filenames: List<String>) {
+    val retainedNames = filenames.mapTo(hashSetOf()) { "${audioKey(it)}.mp3" }
+    val localFiles = directory.listFiles() ?: throw IOException("Could not list downloaded audio")
+    var failed = false
+    for (file in localFiles) {
+        if (downloadedAudioName.matches(file.name) && file.name !in retainedNames && file.isFile) {
+            if (!file.delete() && file.exists()) failed = true
+        }
+    }
+    if (failed) throw IOException("Could not remove unused audio")
 }
 
 internal fun installAudioFile(source: File, target: File, versionMillis: Long) {

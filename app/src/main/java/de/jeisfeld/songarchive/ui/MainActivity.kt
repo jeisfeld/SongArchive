@@ -53,6 +53,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import de.jeisfeld.songarchive.R
+import de.jeisfeld.songarchive.audio.OfflineAudio
 import de.jeisfeld.songarchive.audio.rememberAudioOnline
 import de.jeisfeld.songarchive.db.Song
 import de.jeisfeld.songarchive.db.SongViewModel
@@ -115,6 +116,14 @@ fun MainScreen(viewModel: SongViewModel) {
     var showLocalSongDialog by remember { mutableStateOf(false) }
 
     val requestNetworkConnection = rememberNetworkConnectionRequest(context)
+
+    val syncSongsManually = {
+        isSyncing = true
+        viewModel.synchronizeDatabaseAndImages { success ->
+            isSyncing = false
+            if (success) OfflineAudio.get(context).syncAfterSongUpdate()
+        }
+    }
 
     // If DB is empty on startup, then synchronize data
     LaunchedEffect(Unit) {
@@ -196,12 +205,7 @@ fun MainScreen(viewModel: SongViewModel) {
                                 context = context,
                                 onNetworkConnectionRequested = requestNetworkConnection,
                                 onShareText = { showShareTextDialog = true },
-                                onSync = {
-                                    isSyncing = true
-                                    viewModel.synchronizeDatabaseAndImages {
-                                        isSyncing = false
-                                    }
-                                },
+                                onSync = syncSongsManually,
                                 onAddSong = { showLocalSongDialog = true }
                             )
                         }
@@ -248,10 +252,7 @@ fun MainScreen(viewModel: SongViewModel) {
                 confirmButton = {
                     TextButton(onClick = {
                         showSyncDialog = false
-                        isSyncing = true
-                        viewModel.synchronizeDatabaseAndImages {
-                            isSyncing = false
-                        }
+                        syncSongsManually()
                     }) {
                         Text(stringResource(R.string.ok))
                     }

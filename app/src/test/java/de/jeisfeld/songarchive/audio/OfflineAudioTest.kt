@@ -45,6 +45,26 @@ class OfflineAudioTest {
     }
 
     @Test
+    fun cleanupRemovesRecordingsAbsentFromTheManifest() {
+        val retained = files.newFile("${audioKey("current.mp3")}.mp3")
+        val removed = files.newFile("${audioKey("old.mp3")}.mp3")
+        val unrelated = files.newFile("unrelated.mp3")
+        val staging = files.newFolder("partial")
+
+        pruneAudioFiles(files.root, listOf("current.mp3"))
+
+        assertTrue(retained.exists())
+        assertFalse(removed.exists())
+        assertTrue(unrelated.exists())
+        assertTrue(staging.isDirectory)
+
+        pruneAudioFiles(files.root, emptyList())
+
+        assertFalse(retained.exists())
+        assertTrue(unrelated.exists())
+    }
+
+    @Test
     fun aDownloadedAlternateMakesTheSongPlayableOffline() {
         val song = Song(
             id = "123", title = "Example", lyrics = "", lyricsShort = null, lyricsPaged = null,

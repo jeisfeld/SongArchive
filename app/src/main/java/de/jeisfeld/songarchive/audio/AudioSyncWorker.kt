@@ -115,6 +115,8 @@ class AudioSyncWorker(context: Context, parameters: WorkerParameters) : Coroutin
                 failed = true
             }
         }
+        if (wifi != null && !isWifi(wifi)) return false
+        runInterruptible(Dispatchers.IO) { audio.prune(generation, files.map { it.filename }) }
         return !failed
     }
 
