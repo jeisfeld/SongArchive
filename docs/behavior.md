@@ -1,5 +1,7 @@
 # Behavior and data contracts
 
+On web and Android, the default song list shows IDs starting with `0` through `4` in descending ID order, followed by all remaining visible songs in ascending ID order.
+
 ## Website
 
 | Workflow | Entry points and behavior |

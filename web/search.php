@@ -178,9 +178,9 @@ if ($query === "*" || $query === "") {
 		$sql .= " where id NOT REGEXP '^[XY]'";
 	}
 	$sql .= " ORDER BY
-            CASE WHEN id LIKE '0%' THEN 0 ELSE 1 END,
-            CASE WHEN id LIKE '0%' THEN id END DESC,
-            CASE WHEN id LIKE '0%' THEN NULL ELSE id END ASC";
+            CASE WHEN SUBSTR(id, 1, 1) IN ('0', '1', '2', '3', '4') THEN 0 ELSE 1 END,
+            CASE WHEN SUBSTR(id, 1, 1) IN ('0', '1', '2', '3', '4') THEN id END DESC,
+            id ASC";
 }
 else if ($query === "@@shuffle@@") {
 	$sql = "SELECT id, title, tabfilename, mp3filename, mp3filename2, author, $chordListing FROM songs";

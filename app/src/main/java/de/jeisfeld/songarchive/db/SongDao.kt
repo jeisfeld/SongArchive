@@ -148,9 +148,9 @@ interface SongDao {
         """
         SELECT * FROM songs
         ORDER BY
-            CASE WHEN id LIKE '0%' THEN 0 ELSE 1 END,
-            CASE WHEN id LIKE '0%' THEN id END DESC,
-            CASE WHEN id LIKE '0%' THEN NULL ELSE id END ASC
+            CASE WHEN SUBSTR(id, 1, 1) IN ('0', '1', '2', '3', '4') THEN 0 ELSE 1 END,
+            CASE WHEN SUBSTR(id, 1, 1) IN ('0', '1', '2', '3', '4') THEN id END DESC,
+            id ASC
         """
     )
     suspend fun getAllSongs(): List<Song>

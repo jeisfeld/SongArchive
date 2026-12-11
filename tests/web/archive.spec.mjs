@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 const credentials = { username: 'fixture', password: 'fixture-password' };
-const publicSongIds = ['0012a', '0011', '0010', '1000'];
+const publicSongIds = ['4000', '3000', '2000', '1000', '0012a', '0011', '0010', '5000', '6000'];
 
 function resultIds(page) {
     return page.locator('#results tr td:first-child a');
@@ -171,7 +171,7 @@ test('many lyric pages wrap on a narrow screen and preserve line breaks and lite
     await expect(lyrics.locator('br')).toHaveCount(1);
 });
 
-test('public browse and shuffle show the same public songs', async ({ page }) => {
+test('public browse uses the default ID order and shuffle keeps the same songs', async ({ page }) => {
     await page.goto('/');
     await expect(resultIds(page)).toHaveText(publicSongIds);
     await expect(page.getByAltText('Edit Song')).toHaveCount(0);
@@ -453,9 +453,9 @@ test('mobile lyrics switch formats on rotation and long lyrics remain readable a
 
 test('the chord button uses enabled text or falls back to the existing image', async ({ page }) => {
     const listed = await search(page.request, '*');
-    expect(listed.map(song => [song.id, song.has_chordmarkup])).toEqual([
-        ['0012a', true], ['0011', false], ['0010', false], ['1000', true],
-    ]);
+    expect(Object.fromEntries(listed.map(song => [song.id, song.has_chordmarkup]))).toMatchObject({
+        '0012a': true, '0011': false, '0010': false, '1000': true,
+    });
     expect(listed.every(song => !Object.hasOwn(song, 'chordmarkup'))).toBe(true);
 
     await page.goto('/');

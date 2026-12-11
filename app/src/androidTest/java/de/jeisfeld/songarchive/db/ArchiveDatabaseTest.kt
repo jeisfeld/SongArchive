@@ -49,11 +49,15 @@ class ArchiveDatabaseTest {
     }
 
     @Test
-    fun browsePrioritizesZeroPrefixedIdsInDescendingOrder() = runBlocking {
+    fun browseSortsIdsStartingWithZeroThroughFourDescendingAndRemainingIdsAscending() = runBlocking {
         val songs = database.songDao()
-        songs.insertSongs(listOf(song("Y001"), song("0010"), song("0100"), song("1000")))
+        val ids = listOf("Y001", "2000", "0010", "6000", "4000", "0100", "5000", "1000", "3000")
+        songs.insertSongs(ids.map { song(it) })
 
-        assertEquals(listOf("0100", "0010", "1000", "Y001"), songs.getAllSongs().map { it.id })
+        assertEquals(
+            listOf("4000", "3000", "2000", "1000", "0100", "0010", "5000", "6000", "Y001"),
+            songs.getAllSongs().map { it.id }
+        )
     }
 
     @Test

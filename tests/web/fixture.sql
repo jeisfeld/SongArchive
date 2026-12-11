@@ -42,6 +42,14 @@ VALUES
     ('Y001', 'Local Rehearsal', 'A local song', NULL, NULL, NULL, NULL,
      '{"version":1,"enabled":false,"title":"Local Rehearsal","comment":"[Practice]","details":[],"lines":[{"kind":"chords","runs":[{"text":"E"}]}]}', NULL, NULL, NULL);
 
+INSERT INTO songs (id, title, lyrics)
+VALUES
+    ('2000', 'Forest Path', 'Walk through the trees'),
+    ('3000', 'Open Field', 'Tall grasses sway'),
+    ('4000', 'Mountain Echo', 'Voices carry far'),
+    ('5000', 'Ocean Tide', 'Waves roll in'),
+    ('6000', 'Autumn Leaves', 'Colours drift down');
+
 INSERT INTO meaning (id, title, meaning)
 VALUES (17, 'Context', 'A fictional translation'), (18, 'Pronunciation', 'Sing gently');
 
