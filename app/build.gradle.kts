@@ -33,8 +33,8 @@ android {
         applicationId = "de.jeisfeld.songarchive"
         minSdk = 26
         targetSdk = 37
-        versionCode = 32
-        versionName = "1.3.7"
+        versionCode = 33
+        versionName = "1.3.8"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         val escapedApiKey = firebaseCloudVisionApiKey
