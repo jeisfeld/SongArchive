@@ -10,7 +10,8 @@ CREATE TABLE songs (
     chordmarkup TEXT,
     tabfilename VARCHAR(255),
     mp3filename VARCHAR(255),
-    mp3filename2 VARCHAR(255)
+    mp3filename2 VARCHAR(255),
+    audio_config TEXT
 ) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE meaning (

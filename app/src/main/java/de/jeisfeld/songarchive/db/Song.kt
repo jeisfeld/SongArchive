@@ -1,6 +1,7 @@
 package de.jeisfeld.songarchive.db
 
 import android.os.Parcelable
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import kotlinx.parcelize.Parcelize
@@ -24,5 +25,6 @@ data class Song(
     val title_normalized: String,
     val lyrics_normalized: String,
     val author_normalized: String,
-    val keywords_normalized: String
+    val keywords_normalized: String,
+    @ColumnInfo(name = "audio_config") val audioConfig: String? = null
 ): Parcelable

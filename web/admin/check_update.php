@@ -5,6 +5,7 @@ header("Access-Control-Allow-Origin: *");
 // Include database config
 require_once __DIR__ . "/../db_config.php";
 require_once __DIR__ . "/../chord_markup.php";
+require_once __DIR__ . "/../audio_config.php";
 
 if ($conn->connect_error) {
     die(json_encode(["error" => "Database connection failed"]));
@@ -23,7 +24,7 @@ if ($result) {
 }
 $includeFallbacks = ($_GET['fallback_chords'] ?? '') === '1';
 $markupSql = $includeFallbacks
-    ? "SELECT id, chordmarkup, tabfilename FROM songs WHERE 1=1"
+    ? "SELECT id, chordmarkup, tabfilename, audio_config FROM songs WHERE 1=1"
     : "SELECT id, chordmarkup FROM songs WHERE chordmarkup IS NOT NULL";
 if (trim($_GET['user'] ?? '') !== 'private') {
 	$markupSql .= " AND id NOT LIKE 'X%'";
@@ -34,6 +35,7 @@ if ($markupResult) {
 	$response['chord_markup_revision'] = chordMarkupRevision($rows);
     if ($includeFallbacks) {
         require_once __DIR__ . '/chord_fallbacks.php';
+        $response['audio_config_revision'] = audioConfigRevision($rows);
         $response['tab_count'] = chordFallbackTabCount($rows);
         $response['chord_fallback_revision'] = chordFallbackRevision(chordFallbackImages($rows));
         header('Cache-Control: no-store');

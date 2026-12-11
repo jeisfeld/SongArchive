@@ -255,6 +255,9 @@ class SongViewModel internal constructor(
                     existingSong?.mp3filename2?.takeIf { it.isNotBlank() }?.let {
                         formBodyBuilder.add("mp3filename2", it)
                     }
+                    existingSong?.audioConfig?.takeIf { it.isNotBlank() }?.let {
+                        formBodyBuilder.add("audio_config", it)
+                    }
                     existingSong?.author?.takeIf { it.isNotBlank() }?.let {
                         formBodyBuilder.add("author", it)
                     }
@@ -338,6 +341,7 @@ class SongViewModel internal constructor(
                 tabfilename = it.tabfilename,
                 mp3filename = it.mp3filename,
                 mp3filename2 = it.mp3filename2,
+                audioConfig = it.audio_config,
 
                 // Normalize fields before storing in Room
                 title_normalized = " " + removeAccents(it.title).trim(),
@@ -388,6 +392,7 @@ class SongViewModel internal constructor(
                     existing.copy(
                         numberOfTabs = response.tab_count ?: existing.numberOfTabs,
                         chordMarkupRevision = response.chord_markup_revision,
+                        audioConfigRevision = response.audio_config_revision,
                         chordFallbackRevision = fallbacks.revision
                     )
                 )
@@ -521,7 +526,8 @@ class SongViewModel internal constructor(
                     val remote = archiveApi.checkUpdate(queryUser)
                     val local = metadataDao.get() ?: AppMetadata(numberOfTabs = 0)
                     remote.hasArchiveUpdate(
-                        local.numberOfTabs, local.chordMarkupRevision, local.chordFallbackRevision
+                        local.numberOfTabs, local.chordMarkupRevision, local.chordFallbackRevision,
+                        local.audioConfigRevision
                     )
                 }
             } catch (e: CancellationException) {

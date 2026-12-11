@@ -10,18 +10,26 @@ import android.media.AudioManager
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
+import android.util.Log
 import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import androidx.core.net.toUri
 import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
 import androidx.media3.common.ForwardingSimpleBasePlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.ClippingMediaSource
+import androidx.media3.exoplayer.source.ConcatenatingMediaSource2
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.source.WrappingMediaSource
 import androidx.media3.session.CommandButton
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
@@ -35,6 +43,7 @@ import de.jeisfeld.songarchive.db.AppDatabase
 import de.jeisfeld.songarchive.db.Song
 import de.jeisfeld.songarchive.ui.MainActivity
 import de.jeisfeld.songarchive.ui.parseAuthors
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -42,10 +51,25 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.File
+import java.nio.file.Files
 
 @OptIn(UnstableApi::class)
 class AudioPlayerService : MediaSessionService() {
     private var song: Song? = null
+    private var recordingItem: MediaItem? = null
+    private var recordingDurationUs = C.TIME_UNSET
+    private val mediaSources by lazy { DefaultMediaSourceFactory(this) }
+    private val playerHandler by lazy { Handler(player.applicationLooper) }
+    private var repeatSection: AudioRepeatSection? = null
+    private var sectionIsActive = false
+    private var crossfadePreparation: Job? = null
+    private var crossfadeAttempted = false
+    private var crossfadeAudio: File? = null
+    private val crossfadeDirectory = lazy { Files.createTempDirectory(cacheDir.toPath(), "playback-loop-").toFile() }
+    private var lastRecordingPosition = 0L
     private var queue: PlaybackQueue? = null
     private lateinit var player: ExoPlayer
     private lateinit var session: MediaSession
@@ -122,6 +146,7 @@ class AudioPlayerService : MediaSessionService() {
         )
         playbackScope.launch {
             PlaybackMode.observe(this@AudioPlayerService).collect { mode ->
+                updateRepeatSection(mode)
                 session.setMediaButtonPreferences(mediaButtons(mode))
                 notificationPlayer.refreshNavigation()
             }
@@ -157,11 +182,36 @@ class AudioPlayerService : MediaSessionService() {
                 newPosition: Player.PositionInfo,
                 reason: Int
             ) {
-                publishState()
+                publishState(reportCrossfadeJump = false)
+            }
+
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                if (sectionIsActive && player.mediaItemCount == 2) {
+                    // Play the initial pass once, then let Media3 repeat the second item.
+                    player.repeatMode = if (player.currentMediaItemIndex == 0) {
+                        Player.REPEAT_MODE_OFF
+                    } else {
+                        Player.REPEAT_MODE_ONE
+                    }
+                }
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                if (PlaybackMode.load(this@AudioPlayerService) == PlaybackMode.NEXT) playAdjacent() else stopPlayback()
+                if (sectionIsActive) {
+                    // A recording may be unseekable or shorter than the configured start time.
+                    val position = player.currentMediaItem.recordingPosition(player.currentPosition)
+                    if (crossfadeAudio != null) {
+                        Log.w("AudioPlayerService", "Could not play loop crossfade", error)
+                        crossfadeAudio = null
+                    } else {
+                        repeatSection = null
+                    }
+                    setRecordingItems(position)
+                } else if (PlaybackMode.load(this@AudioPlayerService) == PlaybackMode.NEXT) {
+                    playAdjacent()
+                } else {
+                    stopPlayback()
+                }
             }
         })
     }
@@ -187,7 +237,7 @@ class AudioPlayerService : MediaSessionService() {
             "CHANGESONG" -> switchRecording(playWhenReady = true)
             "PAUSE" -> setPlaybackRequested(false)
             "RESUME" -> setPlaybackRequested(true)
-            "SEEK" -> player.seekTo(intent.getLongExtra("SEEK_POSITION", 0L))
+            "SEEK" -> seekRecording(intent.getLongExtra("SEEK_POSITION", 0L))
             "STOP" -> stopPlayback()
         }
         return START_NOT_STICKY
@@ -225,10 +275,49 @@ class AudioPlayerService : MediaSessionService() {
     private inner class NotificationPlayer(player: Player) : ForwardingSimpleBasePlayer(player) {
         fun refreshNavigation() = invalidateState()
 
+        private var crossfadePosition: Long? = null
+
+        fun reportCrossfadeJump(position: Long) {
+            crossfadePosition = position
+            try {
+                invalidateState()
+            } finally {
+                crossfadePosition = null
+            }
+        }
+
         override fun getState(): State {
             val state = super.getState()
             val builder = state.buildUpon()
                 .setAvailableCommands(state.availableCommands.withNotificationNavigation(hasRecording = song != null))
+            val item = recordingItem
+            if (sectionIsActive && item != null && !state.timeline.isEmpty) {
+                val playingItem = player.currentMediaItem
+                builder.setPlaylist(listOf(
+                    MediaItemData.Builder(item)
+                        .setMediaItem(item)
+                        .setMediaMetadata(state.currentMetadata)
+                        .setTracks(state.currentTracks)
+                        .setIsSeekable(player.isCurrentMediaItemSeekable)
+                        .setDurationUs(recordingDurationUs)
+                        .build()
+                ))
+                    .setCurrentMediaItemIndex(0)
+                    .setContentPositionMs { playingItem.recordingPosition(state.contentPositionMsSupplier.get()) }
+                    .setContentBufferedPositionMs {
+                        playingItem.recordingPosition(state.contentBufferedPositionMsSupplier.get())
+                            .coerceAtLeast(playingItem.recordingPosition(state.contentPositionMsSupplier.get()))
+                    }
+                val fadePosition = crossfadePosition
+                if (fadePosition != null) {
+                    builder.setPositionDiscontinuity(Player.DISCONTINUITY_REASON_AUTO_TRANSITION, fadePosition)
+                } else if (state.hasPositionDiscontinuity) {
+                    builder.setPositionDiscontinuity(
+                        state.positionDiscontinuityReason,
+                        playingItem.recordingPosition(state.discontinuityPositionMs)
+                    )
+                }
+            }
             if (pendingRewindMillis != null) {
                 builder.setPlayWhenReady(true, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
                     .setPlaybackSuppressionReason(Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS)
@@ -267,7 +356,10 @@ class AudioPlayerService : MediaSessionService() {
                     NextAction.RESTART -> restartRecording()
                     NextAction.UNAVAILABLE -> Unit
                 }
-                else -> return super.handleSeek(mediaItemIndex, positionMs, seekCommand)
+                else -> {
+                    if (!sectionIsActive) return super.handleSeek(mediaItemIndex, positionMs, seekCommand)
+                    seekRecording(positionMs.coerceAtLeast(0))
+                }
             }
             return Futures.immediateVoidFuture()
         }
@@ -283,7 +375,23 @@ class AudioPlayerService : MediaSessionService() {
     }
 
     private fun restartRecording() {
-        if (player.isCurrentMediaItemSeekable) player.seekTo(0L)
+        if (player.isCurrentMediaItemSeekable) seekRecording(0L)
+    }
+
+    private fun seekRecording(positionMillis: Long) {
+        val section = repeatSection.takeIf { sectionIsActive }
+        if (section == null) {
+            player.seekTo(positionMillis)
+            return
+        }
+
+        val position = section.recordingSeekPosition(positionMillis)
+        val clipStart = player.currentMediaItem.clipStartMillis()
+        if (position >= clipStart) {
+            player.seekTo(position - clipStart)
+        } else {
+            setRecordingItems(position)
+        }
     }
 
     private fun playAdjacent(forward: Boolean = true, automatic: Boolean = true) {
@@ -319,6 +427,10 @@ class AudioPlayerService : MediaSessionService() {
     }
 
     private fun playTrack(selectedSong: Song, recording: Recording, playWhenReady: Boolean = true) {
+        crossfadePreparation?.cancel()
+        crossfadeAttempted = false
+        crossfadeAudio = null
+        lastRecordingPosition = 0L
         song = selectedSong
         PlaybackViewModel.selectTrack(recording.index)
         notificationPlayer.refreshNavigation()
@@ -328,17 +440,133 @@ class AudioPlayerService : MediaSessionService() {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
             }, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         ))
-        player.setMediaItem(MediaItem.Builder()
+        repeatSection = parseAudioRepeatSection(selectedSong.audioConfig)
+        recordingDurationUs = C.TIME_UNSET
+        recordingItem = MediaItem.Builder()
             .setMediaId(selectedSong.id)
             .setUri(recording.uri)
             .setMediaMetadata(MediaMetadata.Builder()
                 .setTitle(selectedSong.title)
                 .setArtist(parseAuthors(selectedSong.author).text)
                 .build())
-            .build())
+            .build()
         if (pendingRewindMillis != null) pendingRewindMillis = 0
-        player.prepare()
+        setRecordingItems(0L)
         setPlaybackRequested(playWhenReady)
+    }
+
+    private fun updateRepeatSection(mode: PlaybackMode) {
+        if (sectionIsActive == (mode == PlaybackMode.REPEAT && repeatSection != null)) return
+        setRecordingItems(player.currentMediaItem.recordingPosition(player.currentPosition), mode)
+    }
+
+    private fun setRecordingItems(position: Long, mode: PlaybackMode = PlaybackMode.load(this)) {
+        val item = recordingItem ?: return
+        val section = repeatSection.takeIf { mode == PlaybackMode.REPEAT }
+        sectionIsActive = section != null
+        val fade = crossfadeAudio?.let { section?.crossfade() }
+        val loopStart = fade?.loopBodyStartMillis ?: section?.startMillis ?: 0L
+        val normalizedPosition = section?.recordingSeekPosition(position) ?: position
+        val withIntro = section != null && normalizedPosition < loopStart
+        player.repeatMode = if (sectionIsActive && !withIntro) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+        when {
+            section == null -> player.setMediaItem(item, position)
+            withIntro -> player.setMediaSources(
+                listOf(
+                    repeatSource(item, 0L, section.endMillis, fade),
+                    repeatSource(item, loopStart, section.endMillis, fade)
+                ),
+                0,
+                normalizedPosition
+            )
+            else -> player.setMediaSource(
+                repeatSource(item, loopStart, section.endMillis, fade),
+                normalizedPosition - loopStart
+            )
+        }
+        player.prepare()
+        if (section != null) prepareCrossfade(item, section)
+    }
+
+    private fun prepareCrossfade(item: MediaItem, section: AudioRepeatSection) {
+        if (crossfadeAttempted) return
+        val fade = section.crossfade() ?: return
+        val uri = item.localConfiguration?.uri ?: return
+        crossfadeAttempted = true
+        crossfadePreparation = playbackScope.launch {
+            val overlap = try {
+                withTimeoutOrNull(15_000) {
+                    withContext(Dispatchers.IO) {
+                        prepareLoopCrossfade(applicationContext, uri, fade, crossfadeDirectory.value)
+                    }
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.w("AudioPlayerService", "Could not prepare loop crossfade", error)
+                null
+            }
+            if (overlap != null && recordingItem === item && repeatSection == section) {
+                crossfadeAudio = overlap
+                if (sectionIsActive) {
+                    setRecordingItems(player.currentMediaItem.recordingPosition(player.currentPosition))
+                }
+            }
+        }
+    }
+
+    private fun repeatSource(item: MediaItem, start: Long, end: Long, fade: LoopCrossfade?): MediaSource {
+        val overlap = crossfadeAudio
+        if (fade == null || overlap == null) return clipRecording(item, start, end)
+
+        val body = clipRecording(item, start, fade.outgoingStartMillis)
+        val renderedOverlap = mediaSources.createMediaSource(MediaItem.fromUri(Uri.fromFile(overlap)))
+        val windowItem = item.buildUpon()
+            .setClippingConfiguration(MediaItem.ClippingConfiguration.Builder().setStartPositionMs(start).build())
+            .setTag(fade)
+            .build()
+        return ConcatenatingMediaSource2.Builder()
+            .setMediaItem(windowItem)
+            .add(body, fade.outgoingStartMillis - start)
+            .add(renderedOverlap, fade.lengthMillis)
+            .build()
+    }
+
+    private fun MediaItem?.clipStartMillis(): Long = this?.clippingConfiguration?.startPositionMs ?: 0L
+
+    private fun MediaItem?.loopCrossfade(): LoopCrossfade? = this?.localConfiguration?.tag as? LoopCrossfade
+
+    private fun MediaItem?.recordingPosition(position: Long): Long {
+        val linearPosition = position + clipStartMillis()
+        return loopCrossfade()?.recordingPosition(linearPosition) ?: linearPosition
+    }
+
+    private fun clipRecording(item: MediaItem, start: Long, end: Long): MediaSource {
+        val clip = MediaItem.ClippingConfiguration.Builder()
+            .setStartPositionMs(start)
+            .setEndPositionMs(end)
+            .build()
+        val source = mediaSources.createMediaSource(item)
+        val fullDurationSource = object : WrappingMediaSource(source) {
+            override fun onChildSourceInfoRefreshed(timeline: Timeline) {
+                if (!timeline.isEmpty) {
+                    val duration = timeline.getWindow(0, Timeline.Window()).durationUs
+                    if (duration != C.TIME_UNSET) {
+                        playerHandler.post {
+                            if (recordingItem === item && recordingDurationUs != duration) {
+                                recordingDurationUs = duration
+                                notificationPlayer.refreshNavigation()
+                                publishState()
+                            }
+                        }
+                    }
+                }
+                super.onChildSourceInfoRefreshed(timeline)
+            }
+        }
+        // Keep the clip start available to the player-facing timeline and seek handlers.
+        fullDurationSource.updateMediaItem(item.buildUpon().setClippingConfiguration(clip).build())
+        return ClippingMediaSource.Builder(fullDurationSource).setClippingConfiguration(clip).build()
     }
 
     private fun setPlaybackRequested(play: Boolean) {
@@ -428,9 +656,14 @@ class AudioPlayerService : MediaSessionService() {
 
     private fun stopPlayback() {
         advanceJob?.cancel()
+        crossfadePreparation?.cancel()
+        crossfadeAudio = null
         abandonAudioFocus()
         player.pause()
         song = null
+        recordingItem = null
+        repeatSection = null
+        sectionIsActive = false
         queue = null
         notificationPlayer.refreshNavigation()
         player.stop()
@@ -439,13 +672,23 @@ class AudioPlayerService : MediaSessionService() {
         stopSelf()
     }
 
-    private fun publishState() {
+    private fun publishState(reportCrossfadeJump: Boolean = true) {
         val current = song
         if (current == null) {
             PlaybackViewModel.updatePlaybackState(null, false, 0L, 0L)
         } else {
+            val item = player.currentMediaItem
+            val position = item.recordingPosition(player.currentPosition)
+            val fade = item.loopCrossfade()
+            val jumped = reportCrossfadeJump && fade != null &&
+                lastRecordingPosition >= fade.outgoingStartMillis && position < fade.outgoingStartMillis
+            lastRecordingPosition = position
+            if (jumped) notificationPlayer.reportCrossfadeJump(position)
             PlaybackViewModel.updatePlaybackState(
-                current, player.isPlaying || pendingRewindMillis != null, player.currentPosition, player.duration.coerceAtLeast(0L)
+                current,
+                player.isPlaying || pendingRewindMillis != null,
+                position,
+                if (sectionIsActive) (recordingDurationUs / 1000).coerceAtLeast(0L) else player.duration.coerceAtLeast(0L)
             )
         }
     }
@@ -457,6 +700,7 @@ class AudioPlayerService : MediaSessionService() {
         removeSession(session)
         session.release()
         player.release()
+        if (crossfadeDirectory.isInitialized()) crossfadeDirectory.value.deleteRecursively()
         PlaybackViewModel.updatePlaybackState(null, false, 0L, 0L)
         super.onDestroy()
     }

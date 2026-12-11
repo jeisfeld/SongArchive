@@ -11,5 +11,6 @@ data class AppMetadata(
     val language: String = "system",
     val defaultNetworkConnection: Int = 0,
     val chordMarkupRevision: String? = null,
-    val chordFallbackRevision: String? = null
+    val chordFallbackRevision: String? = null,
+    val audioConfigRevision: String? = null
 )

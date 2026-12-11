@@ -56,7 +56,8 @@ class SongSynchronizationTest {
         val oldMetadata = AppMetadata(numberOfTabs = 1, chordsZipSize = 10, language = "de", defaultNetworkConnection = 5)
         database.appMetadataDao().insert(oldMetadata)
         database.songDao().insertSong(existingSong)
-        val api = ArchiveApi(archive)
+        val audioConfig = """{"repeat":{"start":2,"end":3}}"""
+        val api = ArchiveApi(archive, audioConfig = audioConfig)
         viewModel = SongViewModel(application, database, api, filesDir)
 
         withTimeout(10_000) { viewModel.songs.first { it == listOf(existingSong) } }
@@ -65,9 +66,13 @@ class SongSynchronizationTest {
 
         val song = viewModel.songs.value.single()
         assertEquals("new.jpg", song.tabfilename)
+        assertEquals(audioConfig, song.audioConfig)
         assertTrue(File(filesDir, "chords/${song.tabfilename}").isFile)
         assertEquals(1, viewModel.chordRefreshKey.value)
-        assertEquals(oldMetadata.copy(chordFallbackRevision = "fallback-current"), database.appMetadataDao().get())
+        assertEquals(
+            oldMetadata.copy(chordFallbackRevision = "fallback-current", audioConfigRevision = "audio-current"),
+            database.appMetadataDao().get()
+        )
         assertFalse(awaitResult(viewModel::checkForSongUpdates))
     }
 
@@ -197,24 +202,27 @@ class SongSynchronizationTest {
     private class ArchiveApi(
         private val archive: ByteArray,
         private val textRevision: String? = null,
-        var fallbacks: ChordFallbacks? = ChordFallbacks("fallback-current", listOf("new.jpg"))
+        var fallbacks: ChordFallbacks? = ChordFallbacks("fallback-current", listOf("new.jpg")),
+        private val audioConfig: String? = null
     ) : ApiService {
+        private val audioRevision = "audio-current".takeIf { audioConfig != null }
         var fallbackDownloads = 0
             private set
 
         override suspend fun fetchAllData(user: String?) = SyncResponse(
             songs = listOf(
-                SongResponse("0012", "New chord sheet", "Lyrics", null, null, null, null, sheet.takeIf { textRevision != null }, "new.jpg", null, null)
+                SongResponse("0012", "New chord sheet", "Lyrics", null, null, null, null, sheet.takeIf { textRevision != null }, "new.jpg", null, null, audio_config = audioConfig)
             ),
             meanings = emptyList(),
             song_meanings = emptyList(),
             chord_markup_revision = textRevision,
             chord_fallbacks = fallbacks,
-            tab_count = 1.takeIf { fallbacks != null }
+            tab_count = 1.takeIf { fallbacks != null },
+            audio_config_revision = audioRevision
         )
 
         override suspend fun checkUpdate(user: String?) =
-            CheckUpdateResponse(1, textRevision, fallbacks?.revision)
+            CheckUpdateResponse(1, textRevision, fallbacks?.revision, audio_config_revision = audioRevision)
 
         override suspend fun downloadChordFallbacks(user: String?, revision: String) =
             archive.toResponseBody().also {

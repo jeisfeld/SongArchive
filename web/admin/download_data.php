@@ -5,6 +5,7 @@ header ( "Access-Control-Allow-Origin: *" );
 // Include database config
 require_once __DIR__ . "/../db_config.php";
 require_once __DIR__ . "/../chord_markup.php";
+require_once __DIR__ . "/../audio_config.php";
 
 if ($conn->connect_error) {
 	die ( json_encode ( [ 
@@ -26,7 +27,7 @@ else {
 }
 
 // Fetch songs
-$sql_songs = "SELECT id, title, lyrics, lyrics_short, lyrics_paged, author, keywords, chordmarkup, tabfilename, mp3filename, mp3filename2 FROM songs" . $sqladd_songs . " ORDER BY id";
+$sql_songs = "SELECT id, title, lyrics, lyrics_short, lyrics_paged, author, keywords, chordmarkup, tabfilename, mp3filename, mp3filename2, audio_config FROM songs" . $sqladd_songs . " ORDER BY id";
 $result_songs = $conn->query ( $sql_songs );
 $songs = [ ];
 if ($result_songs->num_rows > 0) {
@@ -35,6 +36,7 @@ if ($result_songs->num_rows > 0) {
 	}
 }
 $response ['songs'] = $songs;
+$response ['audio_config_revision'] = audioConfigRevision ( $songs );
 $response ['chord_markup_revision'] = chordMarkupRevision ( $songs );
 if (($_GET['fallback_chords'] ?? '') === '1') {
     require_once __DIR__ . '/chord_fallbacks.php';

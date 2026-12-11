@@ -2,6 +2,7 @@
 header ( 'Content-Type: application/json; charset=UTF-8' );
 
 require_once __DIR__ . '/../db_config.php';
+require_once __DIR__ . '/../audio_config.php';
 function respondJson(int $statusCode, array $payload): void {
 	http_response_code ( $statusCode );
 	echo json_encode ( $payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES );
@@ -47,12 +48,20 @@ $params = [
 		$lyrics
 ];
 
+if (array_key_exists('audio_config', $_POST)) {
+	$config = $_POST['audio_config'];
+	if (!is_string($config) || !validAudioConfig(json_decode($config))) {
+		respondJson(400, ['error' => 'Invalid audio configuration.']);
+	}
+}
+
 $optionalFields = [ 
 		'lyrics_short',
 		'lyrics_paged',
 		'tabfilename',
 		'mp3filename',
 		'mp3filename2',
+		'audio_config',
 		'author',
 		'keywords'
 ];

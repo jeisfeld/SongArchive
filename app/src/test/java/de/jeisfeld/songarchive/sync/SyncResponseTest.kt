@@ -21,7 +21,8 @@ class SyncResponseTest {
                   "lyrics_short": "Chorus", "lyrics_paged": "Page one|Page two",
                   "author": "Ada", "keywords": "water", "chordmarkup": "[Am]",
                   "tabfilename": "river.jpg", "mp3filename": "river.mp3",
-                  "mp3filename2": "river-alternate.mp3"
+                  "mp3filename2": "river-alternate.mp3",
+                  "audio_config": "{\"repeat\":{\"start\":2,\"end\":3}}"
                 },
                 {"id": "Y105", "title": "A song without media", "lyrics": null}
               ],
@@ -35,7 +36,8 @@ class SyncResponseTest {
         assertEquals(
             SongResponse(
                 "0012a", "Morning River", "First line", "Chorus", "Page one|Page two",
-                "Ada", "water", "[Am]", "river.jpg", "river.mp3", "river-alternate.mp3"
+                "Ada", "water", "[Am]", "river.jpg", "river.mp3", "river-alternate.mp3",
+                """{"repeat":{"start":2,"end":3}}"""
             ),
             response.songs.first()
         )
@@ -59,6 +61,17 @@ class SyncResponseTest {
         assertTrue(response.hasArchiveUpdate(12, "text", "previous"))
         assertTrue(response.hasArchiveUpdate(10, "text", "images"))
         assertFalse(response.hasArchiveUpdate(12, "text", "images"))
+    }
+
+    @Test
+    fun audioConfigOnlyUpdatesTriggerCatalogSync() {
+        val response = gson.fromJson(
+            """{"tab_count":12,"chord_markup_revision":"text","chord_fallback_revision":"images","audio_config_revision":"audio"}""",
+            CheckUpdateResponse::class.java
+        )
+
+        assertTrue(response.hasArchiveUpdate(12, "text", "images", "old audio"))
+        assertFalse(response.hasArchiveUpdate(12, "text", "images", "audio"))
     }
 
     @Test

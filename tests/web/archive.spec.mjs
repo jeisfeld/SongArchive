@@ -1372,6 +1372,48 @@ test.describe('admin', () => {
         expect((await legacyMetadata.json()).chord_markup_revision).toBe(legacy.chord_markup_revision);
     });
 
+    test('the admin editor validates, saves and syncs audio configuration', async ({ page, request }) => {
+        const id = 'Y912';
+        const config = '{"repeat":{"start":34.567,"end":56.432,"crossfade":0.1},"futureOption":true}';
+        const getArchive = async () => (await request.get('/admin/download_data.php?fallback_chords=1')).json();
+        const getMetadata = async () => (await request.get('/admin/check_update.php?fallback_chords=1')).json();
+        const created = await request.post('/admin/addsong_external.php', {
+            form: { id, title: 'Loop practice', lyrics: 'A fictional lyric', audio_config: config },
+        });
+        expect(created.status()).toBe(201);
+
+        try {
+            await page.goto('/admin/editsong.php?id=' + id);
+            const input = page.getByLabel('Audio configuration (JSON)');
+            const save = page.getByRole('button', { name: 'Save', exact: true });
+            await expect(input).toHaveValue(config);
+            await expect(input).toHaveAttribute('rows', '1');
+            expect((await input.boundingBox()).height).toBeLessThan(60);
+            const before = await getArchive();
+
+            await input.fill('{"repeat":{"start":2,"end":1}}');
+            await save.click();
+            await expect(page.locator('.alert-error')).toContainText('valid repeat times');
+            expect((await getMetadata()).audio_config_revision).toBe(before.audio_config_revision);
+
+            const updated = config.replace('56.432', '55.123');
+            await input.fill(updated);
+            await save.click();
+            await expect(page.getByText('Song updated successfully.')).toBeVisible();
+            const after = await getArchive();
+            expect(after.songs.find(song => song.id === id).audio_config).toBe(updated);
+            expect(after.audio_config_revision).not.toBe(before.audio_config_revision);
+            expect((await getMetadata()).audio_config_revision).toBe(after.audio_config_revision);
+
+            await input.fill('');
+            await save.click();
+            await expect(page.getByText('Song updated successfully.')).toBeVisible();
+            expect((await getArchive()).songs.find(song => song.id === id).audio_config).toBeNull();
+        } finally {
+            await request.post('/admin/deletesong.php', { form: { id, confirm_delete: 'on' } });
+        }
+    });
+
     test('audio manifest matches the selected catalog and existing MP3 downloads', async ({ request }) => {
         const standard = await request.get('/admin/audio_manifest.php');
         expect(standard.status()).toBe(200);

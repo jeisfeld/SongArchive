@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . "/../audio_config.php";
 header ( 'Content-Type: text/html; charset=UTF-8' );
 
 require_once __DIR__ . '/../db_config.php';
@@ -11,7 +12,7 @@ function nullIfEmpty($value) {
 	return trim ( $value ) === '' ? null : $value;
 }
 function fetchSong($conn, $songId) {
-	$sql = "SELECT id, title, lyrics, lyrics_short, lyrics_paged, tabfilename, mp3filename, mp3filename2, author, keywords, chordmarkup FROM songs WHERE id = ?";
+	$sql = "SELECT id, title, lyrics, lyrics_short, lyrics_paged, tabfilename, mp3filename, mp3filename2, audio_config, author, keywords, chordmarkup FROM songs WHERE id = ?";
 	$stmt = $conn->prepare ( $sql );
 
 	if (! $stmt) {
@@ -592,6 +593,7 @@ if ($_SERVER ['REQUEST_METHOD'] === 'POST') {
 	$mp3filename2Input = isset ( $_POST ['mp3filename2'] ) ? trim ( $_POST ['mp3filename2'] ) : '';
 	$authorInput = isset ( $_POST ['author'] ) ? trim ( $_POST ['author'] ) : '';
 	$keywordsInput = isset ( $_POST ['keywords'] ) ? trim ( $_POST ['keywords'] ) : '';
+	$audioConfigInput = $_POST ['audio_config'] ?? null;
 	$chordInput = $_POST ['chordmarkup'] ?? null;
 
 	$lyrics_short = nullIfEmpty ( $lyricsShortInput );
@@ -614,6 +616,7 @@ if ($_SERVER ['REQUEST_METHOD'] === 'POST') {
 			'tabfilename' => $tabfilenameInput,
 			'mp3filename' => $mp3filenameInput,
 			'mp3filename2' => $mp3filename2Input,
+			'audio_config' => is_string($audioConfigInput) ? $audioConfigInput : '',
 			'author' => $authorInput,
 			'keywords' => $keywordsInput,
 			'chordmarkup' => is_string ( $chordInput ) ? $chordInput : '',
@@ -651,6 +654,18 @@ if ($_SERVER ['REQUEST_METHOD'] === 'POST') {
 				$formValues ['chordmarkup'] = $chordMarkup;
 			}
 
+			$audioConfig = $songFromDatabase ['audio_config'];
+			if ($audioConfigInput === null) {
+				$formValues ['audio_config'] = $audioConfig;
+			}
+			elseif (!is_string($audioConfigInput) ||
+					(trim($audioConfigInput) !== '' && !validAudioConfig(json_decode($audioConfigInput)))) {
+				$errorMessage = 'Enter a JSON audio configuration object with valid repeat times, or leave it blank.';
+			}
+			else {
+				$audioConfig = nullIfEmpty(trim($audioConfigInput));
+			}
+
 			$filenamesEmptyAfterUpdate = $tabfilename === null && $mp3filename === null && $mp3filename2 === null;
 			$noMeaningsLinkedInDatabase = empty ( $songMeaningIdsFromDatabase );
 
@@ -679,7 +694,7 @@ if ($_SERVER ['REQUEST_METHOD'] === 'POST') {
 						$errorMessage = 'Unable to generate a new ID for the cloned song.';
 					}
 					else {
-						$insertSql = "INSERT INTO songs (id, title, lyrics, lyrics_short, lyrics_paged, tabfilename, mp3filename, mp3filename2, author, keywords, chordmarkup) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+						$insertSql = "INSERT INTO songs (id, title, lyrics, lyrics_short, lyrics_paged, tabfilename, mp3filename, mp3filename2, audio_config, author, keywords, chordmarkup) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 						$insertStmt = $conn->prepare ( $insertSql );
 
 						if (! $insertStmt) {
@@ -687,7 +702,7 @@ if ($_SERVER ['REQUEST_METHOD'] === 'POST') {
 							$errorMessage = 'Unable to clone the song at this time.';
 						}
 						else {
-							$insertStmt->bind_param ( 'sssssssssss', $targetSongId, $title, $lyrics, $lyrics_short, $lyrics_paged, $tabfilename, $mp3filename, $mp3filename2, $author, $keywords, $chordMarkup );
+							$insertStmt->bind_param ( 'ssssssssssss', $targetSongId, $title, $lyrics, $lyrics_short, $lyrics_paged, $tabfilename, $mp3filename, $mp3filename2, $audioConfig, $author, $keywords, $chordMarkup );
 
 							$transactionStarted = $conn->begin_transaction ();
 							if (! $transactionStarted) {
@@ -739,7 +754,7 @@ if ($_SERVER ['REQUEST_METHOD'] === 'POST') {
 					}
 				}
 				else {
-					$updateSql = "UPDATE songs SET id = ?, title = ?, lyrics = ?, lyrics_short = ?, lyrics_paged = ?, tabfilename = ?, mp3filename = ?, mp3filename2 = ?, author = ?, keywords = ?, chordmarkup = ? WHERE id = ?";
+					$updateSql = "UPDATE songs SET id = ?, title = ?, lyrics = ?, lyrics_short = ?, lyrics_paged = ?, tabfilename = ?, mp3filename = ?, mp3filename2 = ?, audio_config = ?, author = ?, keywords = ?, chordmarkup = ? WHERE id = ?";
 					$updateStmt = $conn->prepare ( $updateSql );
 
 					if (! $updateStmt) {
@@ -747,7 +762,7 @@ if ($_SERVER ['REQUEST_METHOD'] === 'POST') {
 						$errorMessage = 'Unable to update the song at this time.';
 					}
 					else {
-						$updateStmt->bind_param ( 'ssssssssssss', $targetSongId, $title, $lyrics, $lyrics_short, $lyrics_paged, $tabfilename, $mp3filename, $mp3filename2, $author, $keywords, $chordMarkup, $id );
+						$updateStmt->bind_param ( 'sssssssssssss', $targetSongId, $title, $lyrics, $lyrics_short, $lyrics_paged, $tabfilename, $mp3filename, $mp3filename2, $audioConfig, $author, $keywords, $chordMarkup, $id );
 
 						$transactionStarted = $conn->begin_transaction ();
 						if (! $transactionStarted) {
@@ -1023,6 +1038,10 @@ h1 {
 	min-height: 120px;
 	resize: vertical;
 	line-height: 1.4;
+}
+
+#audio-config {
+	min-height: 0;
 }
 
 .chord-editor {
@@ -1760,6 +1779,11 @@ h1 {
 					aria-hidden="true"></div>
                     <?php renderFilenameNote($matchingMp3Filenames, $mp3FilenameOptions, $mp3FilenamePrefix, $mp3DirectoryExists, 'audio/songs/'); ?>
                 </div>
+
+			<div class="form-group">
+				<label for="audio-config">Audio configuration (JSON)</label>
+				<textarea id="audio-config" name="audio_config" rows="1" spellcheck="false"><?php echo escapeHtml($songData['audio_config'] ?? ''); ?></textarea>
+			</div>
 
 			<div class="form-group form-group--with-suggestions">
 				<label for="song-author">Author(s)</label> <input type="text" id="song-author" name="author" autocomplete="off"
