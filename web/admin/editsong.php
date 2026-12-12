@@ -1044,6 +1044,19 @@ h1 {
 	min-height: 0;
 }
 
+#audio-config-template {
+	max-width: 100%;
+	text-align: left;
+}
+
+#audio-config-template[hidden] {
+	display: none;
+}
+
+#audio-config-template code {
+	overflow-wrap: anywhere;
+}
+
 .chord-editor {
 	display: grid;
 	grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
@@ -1783,6 +1796,10 @@ h1 {
 			<div class="form-group">
 				<label for="audio-config">Audio configuration (JSON)</label>
 				<textarea id="audio-config" name="audio_config" rows="1" spellcheck="false"><?php echo escapeHtml($songData['audio_config'] ?? ''); ?></textarea>
+				<p class="form-note" id="audio-config-status" role="status" hidden></p>
+				<button type="button" class="link-meanings-btn" id="audio-config-template" hidden>
+					Insert <code></code>
+				</button>
 			</div>
 
 			<div class="form-group form-group--with-suggestions">
@@ -2136,6 +2153,7 @@ h1 {
 
                 function selectSuggestion(value) {
                     inputElement.value = value;
+                    inputElement.dispatchEvent(new Event('change', { bubbles: true }));
 
                     if (typeof inputElement.focus === 'function') {
                         inputElement.focus();
@@ -3402,6 +3420,7 @@ h1 {
 
     <?php if ($songData): ?>
         <script src="/js/edit-chord-sheet.js" async></script>
+        <script src="../js/edit-audio-config.js" defer></script>
     <?php endif; ?>
     <?php if ($updateSuccess): ?>
         <script>

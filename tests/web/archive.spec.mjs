@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { fileURLToPath } from 'node:url';
 
 const credentials = { username: 'fixture', password: 'fixture-password' };
 const publicSongIds = ['4000', '3000', '2000', '1000', '0012a', '0011', '0010', '5000', '6000'];
@@ -1370,6 +1371,53 @@ test.describe('admin', () => {
         expect(legacy.songs.find(song => song.id === 'X001').chordmarkup).toBeNull();
         const legacyMetadata = await request.get('/check_update.php');
         expect((await legacyMetadata.json()).chord_markup_revision).toBe(legacy.chord_markup_revision);
+    });
+
+    test('the repeat JSON suggestion uses MP3 metadata and can be inserted', async ({ page }) => {
+        const recording = fileURLToPath(new URL('../../app/src/androidTest/assets/loop-crossfade-tones.mp3', import.meta.url));
+        await page.route('**/audio/songs/**', async route => {
+            if (route.request().url().endsWith('/river.mp3') || route.request().url().endsWith('/alternate%20take%20%231.mp3')) {
+                await route.fulfill({ path: recording, contentType: 'audio/mpeg' });
+            } else {
+                await route.fulfill({ status: 404 });
+            }
+        });
+
+        await page.goto('/admin/editsong.php?id=0012a');
+        const input = page.getByLabel('Audio configuration (JSON)');
+        const template = page.locator('#audio-config-template');
+        await expect(template).toBeHidden();
+        const duration = await page.evaluate(() => new Promise((resolve, reject) => {
+            const audio = new Audio();
+            audio.preload = 'metadata';
+            audio.onloadedmetadata = () => resolve(audio.duration);
+            audio.onerror = () => reject(new Error('Could not read the test MP3 duration'));
+            audio.src = '../audio/songs/river.mp3';
+        }));
+        const end = Math.round(duration * 1000) / 1000;
+
+        await input.fill('{r');
+        await expect(template).toContainText(`"end": ${end},`);
+        await template.click();
+        const config = JSON.parse(await input.inputValue());
+        expect(config).toEqual({ repeat: { start: 0, end, crossfade: 0 } });
+        await expect(template).toBeHidden();
+
+        await page.getByLabel('MP3 Filename', { exact: true }).clear();
+        const alternate = page.getByLabel('MP3 Filename 2');
+        await alternate.fill('alternate take #1.mp3');
+        await input.fill('{"r');
+        await expect(template).toContainText(`"end": ${end},`);
+        await template.click();
+        expect(JSON.parse(await input.inputValue())).toEqual(config);
+
+        await alternate.fill('unavailable.mp3');
+        await input.fill('{r');
+        await expect(template).toContainText('"end": null');
+        await template.click();
+        await expect(input).toHaveValue('{"repeat": {"start": 0, "end": null, "crossfade": 0}}');
+        const selected = await input.evaluate(field => field.value.slice(field.selectionStart, field.selectionEnd));
+        expect(selected).toBe('null');
     });
 
     test('the admin editor validates, saves and syncs audio configuration', async ({ page, request }) => {
