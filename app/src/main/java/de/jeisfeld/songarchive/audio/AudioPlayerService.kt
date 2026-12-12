@@ -26,7 +26,6 @@ import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ClippingMediaSource
-import androidx.media3.exoplayer.source.ConcatenatingMediaSource2
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.WrappingMediaSource
@@ -186,18 +185,17 @@ class AudioPlayerService : MediaSessionService() {
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                if (sectionIsActive && player.mediaItemCount == 2) {
-                    // Play the initial pass once, then let Media3 repeat the second item.
-                    player.repeatMode = if (player.currentMediaItemIndex == 0) {
-                        Player.REPEAT_MODE_OFF
-                    } else {
-                        Player.REPEAT_MODE_ONE
-                    }
+                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
+                    val current = player.currentMediaItemIndex
+                    if (current > 0) player.removeMediaItems(0, current)
+                    updateRepeatSection(PlaybackMode.load(this@AudioPlayerService))
                 }
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                if (sectionIsActive) {
+                if (sectionIsActive || player.currentMediaItem.recordingPart() is RecordingPart.Overlap ||
+                    (player.currentMediaItem.recordingPart() as? RecordingPart.Body)?.endMillis != null
+                ) {
                     // A recording may be unseekable or shorter than the configured start time.
                     val position = player.currentMediaItem.recordingPosition(player.currentPosition)
                     if (crossfadeAudio != null) {
@@ -247,7 +245,8 @@ class AudioPlayerService : MediaSessionService() {
         when (PlaybackMode.load(this)) {
             PlaybackMode.STOP -> stopPlayback()
             PlaybackMode.REPEAT -> {
-                player.seekTo(0L)
+                val section = repeatSection
+                if (section == null) player.seekTo(0L) else setRecordingItems(section.startMillis)
                 setPlaybackRequested(true)
             }
             PlaybackMode.NEXT -> playAdjacent()
@@ -291,7 +290,7 @@ class AudioPlayerService : MediaSessionService() {
             val builder = state.buildUpon()
                 .setAvailableCommands(state.availableCommands.withNotificationNavigation(hasRecording = song != null))
             val item = recordingItem
-            if (sectionIsActive && item != null && !state.timeline.isEmpty) {
+            if (item != null && player.currentMediaItem.recordingPart() != null && !state.timeline.isEmpty) {
                 val playingItem = player.currentMediaItem
                 builder.setPlaylist(listOf(
                     MediaItemData.Builder(item)
@@ -357,7 +356,9 @@ class AudioPlayerService : MediaSessionService() {
                     NextAction.UNAVAILABLE -> Unit
                 }
                 else -> {
-                    if (!sectionIsActive) return super.handleSeek(mediaItemIndex, positionMs, seekCommand)
+                    if (player.currentMediaItem.recordingPart() == null) {
+                        return super.handleSeek(mediaItemIndex, positionMs, seekCommand)
+                    }
                     seekRecording(positionMs.coerceAtLeast(0))
                 }
             }
@@ -380,17 +381,18 @@ class AudioPlayerService : MediaSessionService() {
 
     private fun seekRecording(positionMillis: Long) {
         val section = repeatSection.takeIf { sectionIsActive }
-        if (section == null) {
-            player.seekTo(positionMillis)
-            return
-        }
-
-        val position = section.recordingSeekPosition(positionMillis)
-        val clipStart = player.currentMediaItem.clipStartMillis()
-        if (position >= clipStart) {
-            player.seekTo(position - clipStart)
-        } else {
-            setRecordingItems(position)
+        val position = section?.recordingSeekPosition(positionMillis) ?: positionMillis
+        when (val part = player.currentMediaItem.recordingPart()) {
+            is RecordingPart.Body -> {
+                val end = part.endMillis
+                if (position >= part.startMillis && (end == null || position < end)) {
+                    player.seekTo(position - part.startMillis)
+                } else {
+                    setRecordingItems(position)
+                }
+            }
+            is RecordingPart.Overlap -> setRecordingItems(position)
+            null -> player.seekTo(position)
         }
     }
 
@@ -456,32 +458,46 @@ class AudioPlayerService : MediaSessionService() {
     }
 
     private fun updateRepeatSection(mode: PlaybackMode) {
-        if (sectionIsActive == (mode == PlaybackMode.REPEAT && repeatSection != null)) return
-        setRecordingItems(player.currentMediaItem.recordingPosition(player.currentPosition), mode)
+        val item = recordingItem ?: return
+        val playing = player.currentMediaItem ?: return
+        val part = playing.recordingPart() ?: return
+        val section = repeatSection.takeIf { mode == PlaybackMode.REPEAT }
+        sectionIsActive = section != null
+        val fade = crossfadeAudio?.let { section?.crossfade() }
+        val plan = planRepeatPlayback(part, playing.recordingPosition(player.currentPosition), section, fade)
+        val index = player.currentMediaItemIndex
+
+        // Keep the active period and queued sources that already match the new plan.
+        val nextIndex = index + 1
+        val retained = plan.upcoming.withIndex().takeWhile { (offset, next) ->
+            nextIndex + offset < player.mediaItemCount &&
+                player.getMediaItemAt(nextIndex + offset).recordingPart() == next
+        }.size
+        val removeFrom = nextIndex + retained
+        if (removeFrom < player.mediaItemCount) player.removeMediaItems(removeFrom, player.mediaItemCount)
+        if (retained < plan.upcoming.size) {
+            player.addMediaSources(plan.upcoming.drop(retained).map { partSource(item, it) })
+        }
+        if (part != plan.current) player.replaceMediaItem(index, partItem(item, plan.current))
+        if (section != null) prepareCrossfade(item, section)
     }
 
     private fun setRecordingItems(position: Long, mode: PlaybackMode = PlaybackMode.load(this)) {
         val item = recordingItem ?: return
         val section = repeatSection.takeIf { mode == PlaybackMode.REPEAT }
         sectionIsActive = section != null
-        val fade = crossfadeAudio?.let { section?.crossfade() }
-        val loopStart = fade?.loopBodyStartMillis ?: section?.startMillis ?: 0L
-        val normalizedPosition = section?.recordingSeekPosition(position) ?: position
-        val withIntro = section != null && normalizedPosition < loopStart
-        player.repeatMode = if (sectionIsActive && !withIntro) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
-        when {
-            section == null -> player.setMediaItem(item, position)
-            withIntro -> player.setMediaSources(
-                listOf(
-                    repeatSource(item, 0L, section.endMillis, fade),
-                    repeatSource(item, loopStart, section.endMillis, fade)
-                ),
+        if (repeatSection == null) {
+            player.setMediaItem(item, position)
+        } else {
+            val fade = crossfadeAudio?.let { section?.crossfade() }
+            val normalized = section?.recordingSeekPosition(position) ?: position
+            val loopStart = fade?.loopBodyStartMillis ?: section?.startMillis ?: 0L
+            val start = if (normalized >= loopStart) loopStart else 0L
+            val plan = planRepeatPlayback(RecordingPart.Body(start), normalized, section, fade)
+            player.setMediaSources(
+                (listOf(plan.current) + plan.upcoming).map { partSource(item, it) },
                 0,
-                normalizedPosition
-            )
-            else -> player.setMediaSource(
-                repeatSource(item, loopStart, section.endMillis, fade),
-                normalizedPosition - loopStart
+                normalized - start
             )
         }
         player.prepare()
@@ -509,43 +525,40 @@ class AudioPlayerService : MediaSessionService() {
             if (overlap != null && recordingItem === item && repeatSection == section) {
                 crossfadeAudio = overlap
                 if (sectionIsActive) {
-                    setRecordingItems(player.currentMediaItem.recordingPosition(player.currentPosition))
+                    updateRepeatSection(PlaybackMode.load(this@AudioPlayerService))
                 }
             }
         }
     }
 
-    private fun repeatSource(item: MediaItem, start: Long, end: Long, fade: LoopCrossfade?): MediaSource {
-        val overlap = crossfadeAudio
-        if (fade == null || overlap == null) return clipRecording(item, start, end)
-
-        val body = clipRecording(item, start, fade.outgoingStartMillis)
-        val renderedOverlap = mediaSources.createMediaSource(MediaItem.fromUri(Uri.fromFile(overlap)))
-        val windowItem = item.buildUpon()
-            .setClippingConfiguration(MediaItem.ClippingConfiguration.Builder().setStartPositionMs(start).build())
-            .setTag(fade)
+    private fun partItem(item: MediaItem, part: RecordingPart): MediaItem = when (part) {
+        is RecordingPart.Body -> item.buildUpon()
+            .setClippingConfiguration(MediaItem.ClippingConfiguration.Builder()
+                .setStartPositionMs(part.startMillis)
+                .setEndPositionMs(part.endMillis ?: C.TIME_END_OF_SOURCE)
+                .build())
+            .setTag(part)
             .build()
-        return ConcatenatingMediaSource2.Builder()
-            .setMediaItem(windowItem)
-            .add(body, fade.outgoingStartMillis - start)
-            .add(renderedOverlap, fade.lengthMillis)
+        is RecordingPart.Overlap -> item.buildUpon()
+            .setUri(Uri.fromFile(requireNotNull(crossfadeAudio)))
+            .setTag(part)
             .build()
     }
 
-    private fun MediaItem?.clipStartMillis(): Long = this?.clippingConfiguration?.startPositionMs ?: 0L
+    private fun MediaItem?.recordingPart(): RecordingPart? = this?.localConfiguration?.tag as? RecordingPart
 
-    private fun MediaItem?.loopCrossfade(): LoopCrossfade? = this?.localConfiguration?.tag as? LoopCrossfade
+    private fun MediaItem?.loopCrossfade(): LoopCrossfade? = (recordingPart() as? RecordingPart.Overlap)?.fade
 
-    private fun MediaItem?.recordingPosition(position: Long): Long {
-        val linearPosition = position + clipStartMillis()
-        return loopCrossfade()?.recordingPosition(linearPosition) ?: linearPosition
+    private fun MediaItem?.recordingPosition(position: Long): Long = when (val part = recordingPart()) {
+        is RecordingPart.Body -> position + part.startMillis
+        is RecordingPart.Overlap -> part.fade.recordingPosition(position + part.fade.outgoingStartMillis)
+        null -> position
     }
 
-    private fun clipRecording(item: MediaItem, start: Long, end: Long): MediaSource {
-        val clip = MediaItem.ClippingConfiguration.Builder()
-            .setStartPositionMs(start)
-            .setEndPositionMs(end)
-            .build()
+    private fun partSource(item: MediaItem, part: RecordingPart): MediaSource {
+        val child = partItem(item, part)
+        if (part is RecordingPart.Overlap) return mediaSources.createMediaSource(child)
+
         val source = mediaSources.createMediaSource(item)
         val fullDurationSource = object : WrappingMediaSource(source) {
             override fun onChildSourceInfoRefreshed(timeline: Timeline) {
@@ -565,8 +578,11 @@ class AudioPlayerService : MediaSessionService() {
             }
         }
         // Keep the clip start available to the player-facing timeline and seek handlers.
-        fullDurationSource.updateMediaItem(item.buildUpon().setClippingConfiguration(clip).build())
-        return ClippingMediaSource.Builder(fullDurationSource).setClippingConfiguration(clip).build()
+        fullDurationSource.updateMediaItem(child)
+        return ClippingMediaSource.Builder(fullDurationSource)
+            .setClippingConfiguration(child.clippingConfiguration)
+            .setEnableClippingInMediaPeriod(true)
+            .build()
     }
 
     private fun setPlaybackRequested(play: Boolean) {
@@ -688,7 +704,7 @@ class AudioPlayerService : MediaSessionService() {
                 current,
                 player.isPlaying || pendingRewindMillis != null,
                 position,
-                if (sectionIsActive) (recordingDurationUs / 1000).coerceAtLeast(0L) else player.duration.coerceAtLeast(0L)
+                if (item.recordingPart() != null) (recordingDurationUs / 1000).coerceAtLeast(0L) else player.duration.coerceAtLeast(0L)
             )
         }
     }
