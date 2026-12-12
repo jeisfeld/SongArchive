@@ -11,6 +11,9 @@ internal sealed interface RecordingPart {
     data class Overlap(val incomingIndex: Int, val fade: LoopCrossfade) : RecordingPart
 }
 
+internal fun AudioRepeatSequence?.canEndRepetition(part: RecordingPart?): Boolean =
+    this == null || parts.size == 1 || (part as? RecordingPart.Body)?.repeatIndex == parts.lastIndex
+
 internal data class RepeatPlaybackPlan(
     val current: RecordingPart,
     val upcoming: List<RecordingPart>

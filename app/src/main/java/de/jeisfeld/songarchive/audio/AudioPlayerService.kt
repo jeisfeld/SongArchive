@@ -202,6 +202,7 @@ class AudioPlayerService : MediaSessionService() {
                 if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
                     val current = player.currentMediaItemIndex
                     if (current > 0) player.removeMediaItems(0, current)
+                    checkRepetitionDuration()
                     updateRepeatSection(PlaybackMode.load(this@AudioPlayerService))
                 }
             }
@@ -258,7 +259,14 @@ class AudioPlayerService : MediaSessionService() {
 
     private fun checkRepetitionDuration() {
         val repeating = song != null && PlaybackMode.load(this) == PlaybackMode.REPEAT
-        if (repetitionTimer.update(SystemClock.elapsedRealtime(), repeating, player.isPlaying, repetitionLimitMinutes)) {
+        val expired = repetitionTimer.update(
+            nowMillis = SystemClock.elapsedRealtime(),
+            repeating = repeating,
+            playing = player.isPlaying,
+            limitMinutes = repetitionLimitMinutes,
+            canEndRepetition = repeatSequence.canEndRepetition(player.currentMediaItem.recordingPart())
+        )
+        if (expired) {
             repetitionTimer.reset()
             PlaybackMode.STOP.save(this)
         }

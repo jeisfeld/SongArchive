@@ -42,7 +42,13 @@ internal class RepetitionTimer {
         accumulatedMillis = 0L
     }
 
-    fun update(nowMillis: Long, repeating: Boolean, playing: Boolean, limitMinutes: Int): Boolean {
+    fun update(
+        nowMillis: Long,
+        repeating: Boolean,
+        playing: Boolean,
+        limitMinutes: Int,
+        canEndRepetition: Boolean = true
+    ): Boolean {
         if (!repeating) {
             reset()
             return false
@@ -56,6 +62,7 @@ internal class RepetitionTimer {
         }
 
         val elapsed = accumulatedMillis + (activeFromMillis?.let { nowMillis - it } ?: 0L)
-        return limitMinutes in RepetitionDuration.finiteMinutes && elapsed >= limitMinutes * 60_000L
+        return canEndRepetition && limitMinutes in RepetitionDuration.finiteMinutes &&
+            elapsed >= limitMinutes * 60_000L
     }
 }

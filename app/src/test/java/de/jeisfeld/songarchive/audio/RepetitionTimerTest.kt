@@ -36,4 +36,36 @@ class RepetitionTimerTest {
         assertFalse(timer.update(539_999, repeating = true, playing = true, limitMinutes = 3))
         assertTrue(timer.update(540_000, repeating = true, playing = true, limitMinutes = 3))
     }
+
+    @Test
+    fun multiPartRepeatDefersExpiryUntilTheLastPartStartsPlaying() {
+        val sequence = AudioRepeatSequence(
+            listOf(AudioRepeatSection(5_000, 10_000), AudioRepeatSection(15_000, 20_000, 500))
+        )
+        val intro = RecordingPart.Body(0, 20_000)
+        val first = RecordingPart.Body(5_000, 10_000, repeatIndex = 0)
+        val intoLast = RecordingPart.Overlap(1, sequence.crossfades().getValue(1))
+        val last = RecordingPart.Body(15_250, 20_000, repeatIndex = 1)
+        fun check(now: Long, part: RecordingPart) =
+            timer.update(
+                now, repeating = true, playing = true, limitMinutes = 3,
+                canEndRepetition = sequence.canEndRepetition(part)
+            )
+
+        assertFalse(check(0, intro))
+        assertFalse(check(180_000, first))
+        assertFalse(check(181_000, intoLast))
+        assertTrue(check(181_250, last))
+    }
+
+    @Test
+    fun wholeSongAndSingleSectionRepeatCanExpireDuringTheFirstPass() {
+        val intro = RecordingPart.Body(0, 20_000)
+        val singleSection = AudioRepeatSequence(listOf(AudioRepeatSection(5_000, 20_000)))
+
+        val wholeSong: AudioRepeatSequence? = null
+        assertTrue(wholeSong.canEndRepetition(intro))
+        assertTrue(singleSection.canEndRepetition(intro))
+    }
+
 }
