@@ -52,6 +52,12 @@ internal object RepetitionDuration {
         context.getSharedPreferences("audio_playback", Context.MODE_PRIVATE)
 }
 
+internal fun AudioRepeatSequence?.repetitionCutoffMillis(limitMillis: Long?, recordingDurationMillis: Long): Long? {
+    if (limitMillis == null || this == null || recordingDurationMillis <= firstPassEndMillis) return limitMillis
+    val endingMillis = recordingDurationMillis - firstPassEndMillis
+    return (limitMillis - endingMillis).coerceAtLeast(0L)
+}
+
 internal class RepetitionTimer {
     private var activeFromMillis: Long? = null
     private var accumulatedMillis = 0L

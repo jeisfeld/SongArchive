@@ -91,4 +91,31 @@ class RepetitionTimerTest {
         assertTrue(timer.update(30_000, repeating = true, playing = true, limitMillis = limit))
     }
 
+
+    @Test
+    fun finiteLimitReservesTheAudioAfterTheFinalRepeatBoundary() {
+        val sequence = AudioRepeatSequence(
+            listOf(AudioRepeatSection(10_000, 30_000), AudioRepeatSection(40_000, 230_000))
+        )
+        val cutoff = sequence.repetitionCutoffMillis(480_000, recordingDurationMillis = 240_000)
+        assertEquals(470_000L, cutoff)
+
+        timer.update(0, repeating = true, playing = true, limitMillis = cutoff)
+        assertFalse(timer.update(469_999, repeating = true, playing = true, limitMillis = cutoff))
+        assertFalse(timer.update(470_000, repeating = true, playing = true, limitMillis = cutoff, canEndRepetition = false))
+        assertTrue(timer.update(470_000, repeating = true, playing = true, limitMillis = cutoff))
+    }
+
+    @Test
+    fun endingAllowanceRespectsInfiniteLimitsAndUnknownDurations() {
+        val sequence = AudioRepeatSequence(listOf(AudioRepeatSection(1000, 230_000)))
+        val wholeSong: AudioRepeatSequence? = null
+
+        assertNull(sequence.repetitionCutoffMillis(null, recordingDurationMillis = 240_000))
+        assertEquals(480_000L, sequence.repetitionCutoffMillis(480_000, recordingDurationMillis = -1))
+        assertEquals(480_000L, sequence.repetitionCutoffMillis(480_000, recordingDurationMillis = 225_000))
+        assertEquals(480_000L, wholeSong.repetitionCutoffMillis(480_000, recordingDurationMillis = 240_000))
+        assertEquals(0L, sequence.repetitionCutoffMillis(5000, recordingDurationMillis = 240_000))
+    }
+
 }

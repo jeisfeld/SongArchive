@@ -263,7 +263,7 @@ class AudioPlayerService : MediaSessionService() {
             nowMillis = SystemClock.elapsedRealtime(),
             repeating = repeating,
             playing = player.isPlaying,
-            limitMillis = repetitionLimitMillis,
+            limitMillis = repeatSequence.repetitionCutoffMillis(repetitionLimitMillis, recordingDurationUs / 1000),
             canEndRepetition = repeatSequence.canEndRepetition(player.currentMediaItem.recordingPart())
         )
         if (expired) {
@@ -619,6 +619,7 @@ class AudioPlayerService : MediaSessionService() {
                         playerHandler.post {
                             if (recordingItem === item && recordingDurationUs != duration) {
                                 recordingDurationUs = duration
+                                checkRepetitionDuration()
                                 notificationPlayer.refreshNavigation()
                                 publishState()
                             }
