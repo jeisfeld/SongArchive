@@ -17,6 +17,15 @@ class PlaybackQueueTest {
     }
 
     @Test
+    fun repeatToggleRestoresTheLastNonRepeatMode() {
+        assertEquals(PlaybackMode.REPEAT, PlaybackMode.NEXT.repeatToggleTarget(null))
+        assertEquals(PlaybackMode.REPEAT, PlaybackMode.STOP.repeatToggleTarget(PlaybackMode.STOP))
+        assertEquals(PlaybackMode.NEXT, PlaybackMode.REPEAT.repeatToggleTarget(PlaybackMode.NEXT))
+        assertEquals(PlaybackMode.STOP, PlaybackMode.REPEAT.repeatToggleTarget(PlaybackMode.STOP))
+        assertEquals(PlaybackMode.STOP, PlaybackMode.REPEAT.repeatToggleTarget(null))
+    }
+
+    @Test
     fun nextSwitchesOrStopsInStopModeAndRestartsInRepeatMode() {
         assertEquals(NextAction.SWITCH_OR_STOP, PlaybackMode.STOP.nextAction(false, seekable = false))
         assertEquals(NextAction.SWITCH_OR_STOP, PlaybackMode.STOP.nextAction(true, seekable = true))

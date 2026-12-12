@@ -17,8 +17,16 @@ internal enum class PlaybackMode(val label: Int) {
     NEXT(R.string.audio_mode_next);
 
     fun save(context: Context) {
-        preferences(context).edit().putString(KEY_MODE, name).apply()
+        val prefs = preferences(context)
+        val previousMode = fromName(prefs.getString(KEY_MODE, null)) ?: STOP
+        val lastNonRepeat = if (this == REPEAT) previousMode else this
+        val editor = prefs.edit().putString(KEY_MODE, name)
+        if (lastNonRepeat != REPEAT) editor.putString(KEY_LAST_NON_REPEAT, lastNonRepeat.name)
+        editor.apply()
     }
+
+    fun repeatToggleTarget(lastNonRepeat: PlaybackMode?): PlaybackMode =
+        if (this != REPEAT) REPEAT else lastNonRepeat?.takeUnless { it == REPEAT } ?: STOP
 
     fun cycle(): PlaybackMode = when (this) {
         STOP -> REPEAT
@@ -35,13 +43,19 @@ internal enum class PlaybackMode(val label: Int) {
 
     companion object {
         private const val KEY_MODE = "mode"
+        private const val KEY_LAST_NON_REPEAT = "last_non_repeat_mode"
 
         private fun preferences(context: Context): SharedPreferences =
             context.getSharedPreferences("audio_playback", Context.MODE_PRIVATE)
 
-        fun load(context: Context): PlaybackMode {
-            val saved = preferences(context).getString(KEY_MODE, null)
-            return entries.firstOrNull { it.name == saved } ?: STOP
+        private fun fromName(name: String?): PlaybackMode? = entries.firstOrNull { it.name == name }
+
+        fun load(context: Context): PlaybackMode =
+            fromName(preferences(context).getString(KEY_MODE, null)) ?: STOP
+
+        fun toggleRepeat(context: Context) {
+            val lastNonRepeat = fromName(preferences(context).getString(KEY_LAST_NON_REPEAT, null))
+            load(context).repeatToggleTarget(lastNonRepeat).save(context)
         }
 
         fun observe(context: Context): Flow<PlaybackMode> = callbackFlow {

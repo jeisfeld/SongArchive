@@ -182,8 +182,11 @@
     <string name="audio_repetition_duration">Repetition duration</string>
     <string name="audio_repetition_duration_value">Repetition duration · %1$s</string>
     <string name="audio_repetition_infinite">Infinite</string>
-    <string name="audio_repetition_minutes">Minutes (3–60)</string>
-    <string name="audio_repetition_minutes_value">%1$d min</string>
+    <string name="audio_repetition_minutes">Minutes</string>
+    <string name="audio_repetition_minutes_help">Enter a positive number. Use a dot or comma for decimals.</string>
+    <string name="audio_repetition_minutes_value">%1$s min</string>
+    <string name="audio_repeat_on">On</string>
+    <string name="audio_repeat_off">Off</string>
     <string name="audio_mode_stop">Stop after current song</string>
     <string name="audio_mode_repeat">Repeat current song</string>
     <string name="audio_mode_next">Continue with next song</string>

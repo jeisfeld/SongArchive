@@ -1,6 +1,8 @@
 package de.jeisfeld.songarchive.audio
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -9,32 +11,32 @@ class RepetitionTimerTest {
 
     @Test
     fun finiteLimitCountsPlaybackAcrossPauses() {
-        assertFalse(timer.update(0, repeating = true, playing = true, limitMinutes = 3))
-        assertFalse(timer.update(60_000, repeating = true, playing = false, limitMinutes = 3))
-        assertFalse(timer.update(300_000, repeating = true, playing = false, limitMinutes = 3))
-        assertFalse(timer.update(310_000, repeating = true, playing = true, limitMinutes = 3))
-        assertFalse(timer.update(429_999, repeating = true, playing = true, limitMinutes = 3))
-        assertTrue(timer.update(430_000, repeating = true, playing = true, limitMinutes = 3))
+        assertFalse(timer.update(0, repeating = true, playing = true, limitMillis = 180_000))
+        assertFalse(timer.update(60_000, repeating = true, playing = false, limitMillis = 180_000))
+        assertFalse(timer.update(300_000, repeating = true, playing = false, limitMillis = 180_000))
+        assertFalse(timer.update(310_000, repeating = true, playing = true, limitMillis = 180_000))
+        assertFalse(timer.update(429_999, repeating = true, playing = true, limitMillis = 180_000))
+        assertTrue(timer.update(430_000, repeating = true, playing = true, limitMillis = 180_000))
     }
 
     @Test
     fun infiniteLimitNeverExpiresButChangingTheLimitUsesElapsedTime() {
-        assertFalse(timer.update(0, repeating = true, playing = true, limitMinutes = RepetitionDuration.INFINITE))
-        assertFalse(timer.update(3_600_000, repeating = true, playing = true, limitMinutes = RepetitionDuration.INFINITE))
-        assertTrue(timer.update(3_600_000, repeating = true, playing = true, limitMinutes = 60))
+        assertFalse(timer.update(0, repeating = true, playing = true, limitMillis = null))
+        assertFalse(timer.update(3_600_000, repeating = true, playing = true, limitMillis = null))
+        assertTrue(timer.update(3_600_000, repeating = true, playing = true, limitMillis = 3_600_000))
     }
 
     @Test
     fun leavingRepeatOrStartingAnotherRecordingResetsTheTimer() {
-        timer.update(0, repeating = true, playing = true, limitMinutes = 3)
-        assertFalse(timer.update(170_000, repeating = false, playing = true, limitMinutes = 3))
-        timer.update(180_000, repeating = true, playing = true, limitMinutes = 3)
-        assertFalse(timer.update(350_000, repeating = true, playing = true, limitMinutes = 3))
+        timer.update(0, repeating = true, playing = true, limitMillis = 180_000)
+        assertFalse(timer.update(170_000, repeating = false, playing = true, limitMillis = 180_000))
+        timer.update(180_000, repeating = true, playing = true, limitMillis = 180_000)
+        assertFalse(timer.update(350_000, repeating = true, playing = true, limitMillis = 180_000))
 
         timer.reset()
-        assertFalse(timer.update(360_000, repeating = true, playing = true, limitMinutes = 3))
-        assertFalse(timer.update(539_999, repeating = true, playing = true, limitMinutes = 3))
-        assertTrue(timer.update(540_000, repeating = true, playing = true, limitMinutes = 3))
+        assertFalse(timer.update(360_000, repeating = true, playing = true, limitMillis = 180_000))
+        assertFalse(timer.update(539_999, repeating = true, playing = true, limitMillis = 180_000))
+        assertTrue(timer.update(540_000, repeating = true, playing = true, limitMillis = 180_000))
     }
 
     @Test
@@ -48,7 +50,7 @@ class RepetitionTimerTest {
         val last = RecordingPart.Body(15_250, 20_000, repeatIndex = 1)
         fun check(now: Long, part: RecordingPart) =
             timer.update(
-                now, repeating = true, playing = true, limitMinutes = 3,
+                now, repeating = true, playing = true, limitMillis = 180_000,
                 canEndRepetition = sequence.canEndRepetition(part)
             )
 
@@ -66,6 +68,27 @@ class RepetitionTimerTest {
         val wholeSong: AudioRepeatSequence? = null
         assertTrue(wholeSong.canEndRepetition(intro))
         assertTrue(singleSection.canEndRepetition(intro))
+    }
+
+    @Test
+    fun acceptsPositiveFractionalMinutesWithEitherSeparatorAndNoMinuteRangeLimit() {
+        val dot = RepetitionDuration.parseMinutes("0.5")
+        assertEquals(dot, RepetitionDuration.parseMinutes("0,5"))
+        assertEquals(30_000L, RepetitionDuration.limitMillis(dot))
+        assertEquals(4_350_000L, RepetitionDuration.limitMillis(RepetitionDuration.parseMinutes("72.5")))
+        assertEquals(1L, RepetitionDuration.limitMillis(RepetitionDuration.parseMinutes(".000001")))
+        assertEquals(Long.MAX_VALUE, RepetitionDuration.limitMillis(RepetitionDuration.parseMinutes("10000000000000000000")))
+        for (invalid in listOf("", "0", "-1", "3,4.5", "NaN", "Infinity")) {
+            assertNull(invalid, RepetitionDuration.parseMinutes(invalid))
+        }
+    }
+
+    @Test
+    fun halfMinuteLimitExpiresAfterThirtySeconds() {
+        val limit = RepetitionDuration.limitMillis(RepetitionDuration.parseMinutes("0,5"))
+        assertFalse(timer.update(0, repeating = true, playing = true, limitMillis = limit))
+        assertFalse(timer.update(29_999, repeating = true, playing = true, limitMillis = limit))
+        assertTrue(timer.update(30_000, repeating = true, playing = true, limitMillis = limit))
     }
 
 }

@@ -2,6 +2,7 @@ package de.jeisfeld.songarchive.ui
 
 import android.content.Intent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,16 +25,26 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import de.jeisfeld.songarchive.R
 import de.jeisfeld.songarchive.audio.AudioPlayerService
 import de.jeisfeld.songarchive.audio.OfflineAudio
+import de.jeisfeld.songarchive.audio.PlaybackMode
+import de.jeisfeld.songarchive.audio.parseAudioRepeatSequence
 import de.jeisfeld.songarchive.audio.audioKey
 import de.jeisfeld.songarchive.audio.audioTracks
 import de.jeisfeld.songarchive.audio.rememberAudioOnline
@@ -54,6 +65,7 @@ fun MiniAudioPlayer(
     val downloadedAudio by OfflineAudio.get(context).downloads.collectAsState()
     val currentTrack by PlaybackViewModel.currentMp3Id.collectAsState()
     val tracks = song.audioTracks()
+    val hasRepeat = remember(song.audioConfig) { parseAudioRepeatSequence(song.audioConfig) != null }
 
     Card(
         modifier = Modifier
@@ -120,12 +132,14 @@ fun MiniAudioPlayer(
                 modifier = Modifier.padding(start = dimensionResource(id = R.dimen.spacing_medium))
             )
 
-            Spacer(modifier = Modifier.width(dimensionResource(id = R.dimen.spacing_medium)))
+            val playbackSpacing = dimensionResource(R.dimen.spacing_medium)
+            val repeatSpacing = playbackSpacing * 0.75f
+            Spacer(modifier = Modifier.width(if (hasRepeat && tracks.size == 1) repeatSpacing else playbackSpacing))
 
             if (tracks.size > 1) {
                 val nextTrack = tracks[(currentTrack + 1) % tracks.size]
                 IconButton(
-                    modifier = Modifier.padding(end = dimensionResource(id = R.dimen.spacing_medium))
+                    modifier = Modifier.padding(end = if (hasRepeat) repeatSpacing else playbackSpacing)
                         .size(dimensionResource(id = R.dimen.icon_size_small)),
                     enabled = online || audioKey(nextTrack) in downloadedAudio,
                     onClick = {
@@ -143,6 +157,8 @@ fun MiniAudioPlayer(
                     )
                 }
             }
+
+            if (hasRepeat) RepeatToggle(song.id, Modifier.padding(end = repeatSpacing))
 
             // Play/Pause Toggle Button
             IconButton(modifier = Modifier.padding(end = dimensionResource(id = R.dimen.spacing_medium)).size(dimensionResource(id = R.dimen.icon_size_small)),
@@ -162,6 +178,44 @@ fun MiniAudioPlayer(
             }
         }
     }
+}
+
+@Composable
+private fun RepeatToggle(songId: String, modifier: Modifier) {
+    val context = LocalContext.current
+    val mode by remember(context) { PlaybackMode.observe(context) }
+        .collectAsState(initial = PlaybackMode.load(context))
+    val repeating = mode == PlaybackMode.REPEAT
+    val description = stringResource(if (repeating) R.string.audio_repeat_on else R.string.audio_repeat_off)
+    var showDuration by rememberSaveable(songId) { mutableStateOf(false) }
+    val openDuration: (() -> Unit)? = if (repeating) {
+        { showDuration = true }
+    } else {
+        null
+    }
+
+    Box(
+        modifier = modifier
+            .size(dimensionResource(id = R.dimen.icon_size_small))
+            .clip(CircleShape)
+            .combinedClickable(
+                role = Role.Button,
+                onClick = { PlaybackMode.toggleRepeat(context) },
+                onLongClick = openDuration,
+                onLongClickLabel = if (repeating) stringResource(R.string.audio_repetition_duration) else null
+            )
+            .semantics { stateDescription = description },
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_repeat),
+            contentDescription = stringResource(R.string.audio_mode_repeat),
+            tint = if (repeating) AppColors.TextColor else AppColors.ForegroundVeryLight,
+            modifier = Modifier.size(dimensionResource(R.dimen.icon_size_small))
+        )
+    }
+
+    if (showDuration) RepetitionDurationDialog(onDismiss = { showDuration = false })
 }
 
 fun formatTime(ms: Long): String {

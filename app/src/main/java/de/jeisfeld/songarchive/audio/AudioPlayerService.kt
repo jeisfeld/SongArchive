@@ -79,7 +79,7 @@ class AudioPlayerService : MediaSessionService() {
     private val playbackScope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
     private var progressJob: Job? = null
     private val repetitionTimer = RepetitionTimer()
-    private var repetitionLimitMinutes = RepetitionDuration.INFINITE
+    private var repetitionLimitMillis: Long? = null
     private var advanceJob: Job? = null
     private val audioManager by lazy { getSystemService(AudioManager::class.java) }
     private var focusRequest: AudioFocusRequest? = null
@@ -99,7 +99,7 @@ class AudioPlayerService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
-        repetitionLimitMinutes = RepetitionDuration.load(this)
+        repetitionLimitMillis = RepetitionDuration.limitMillis(RepetitionDuration.load(this))
         setMediaNotificationProvider(
             DefaultMediaNotificationProvider.Builder(this)
                 .setChannelId("AUDIO_PLAYER_CHANNEL")
@@ -158,7 +158,7 @@ class AudioPlayerService : MediaSessionService() {
         }
         playbackScope.launch {
             RepetitionDuration.observe(this@AudioPlayerService).collect { minutes ->
-                repetitionLimitMinutes = minutes
+                repetitionLimitMillis = RepetitionDuration.limitMillis(minutes)
                 checkRepetitionDuration()
             }
         }
@@ -263,7 +263,7 @@ class AudioPlayerService : MediaSessionService() {
             nowMillis = SystemClock.elapsedRealtime(),
             repeating = repeating,
             playing = player.isPlaying,
-            limitMinutes = repetitionLimitMinutes,
+            limitMillis = repetitionLimitMillis,
             canEndRepetition = repeatSequence.canEndRepetition(player.currentMediaItem.recordingPart())
         )
         if (expired) {
