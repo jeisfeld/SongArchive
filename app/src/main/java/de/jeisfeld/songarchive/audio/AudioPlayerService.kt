@@ -10,6 +10,7 @@ import android.media.AudioManager
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
+import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
@@ -77,6 +78,8 @@ class AudioPlayerService : MediaSessionService() {
     private val songDao by lazy { AppDatabase.getDatabase(this).songDao() }
     private val playbackScope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
     private var progressJob: Job? = null
+    private val repetitionTimer = RepetitionTimer()
+    private var repetitionLimitMinutes = RepetitionDuration.INFINITE
     private var advanceJob: Job? = null
     private val audioManager by lazy { getSystemService(AudioManager::class.java) }
     private var focusRequest: AudioFocusRequest? = null
@@ -96,6 +99,7 @@ class AudioPlayerService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
+        repetitionLimitMinutes = RepetitionDuration.load(this)
         setMediaNotificationProvider(
             DefaultMediaNotificationProvider.Builder(this)
                 .setChannelId("AUDIO_PLAYER_CHANNEL")
@@ -144,19 +148,29 @@ class AudioPlayerService : MediaSessionService() {
             ContextCompat.RECEIVER_NOT_EXPORTED
         )
         playbackScope.launch {
-            PlaybackMode.observe(this@AudioPlayerService).collect { mode ->
+            PlaybackMode.observe(this@AudioPlayerService).collect {
+                checkRepetitionDuration()
+                val mode = PlaybackMode.load(this@AudioPlayerService)
                 updateRepeatSection(mode)
                 session.setMediaButtonPreferences(mediaButtons(mode))
                 notificationPlayer.refreshNavigation()
             }
         }
+        playbackScope.launch {
+            RepetitionDuration.observe(this@AudioPlayerService).collect { minutes ->
+                repetitionLimitMinutes = minutes
+                checkRepetitionDuration()
+            }
+        }
         player.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
+                checkRepetitionDuration()
                 progressJob?.cancel()
                 if (isPlaying) {
                     progressJob = playbackScope.launch {
                         while (true) {
                             delay(100)
+                            checkRepetitionDuration()
                             publishState()
                         }
                     }
@@ -242,7 +256,16 @@ class AudioPlayerService : MediaSessionService() {
         return START_NOT_STICKY
     }
 
+    private fun checkRepetitionDuration() {
+        val repeating = song != null && PlaybackMode.load(this) == PlaybackMode.REPEAT
+        if (repetitionTimer.update(SystemClock.elapsedRealtime(), repeating, player.isPlaying, repetitionLimitMinutes)) {
+            repetitionTimer.reset()
+            PlaybackMode.STOP.save(this)
+        }
+    }
+
     private fun onRecordingEnded() {
+        checkRepetitionDuration()
         when (PlaybackMode.load(this)) {
             PlaybackMode.STOP -> stopPlayback()
             PlaybackMode.REPEAT -> {
@@ -439,6 +462,7 @@ class AudioPlayerService : MediaSessionService() {
     }
 
     private fun playTrack(selectedSong: Song, recording: Recording, playWhenReady: Boolean = true) {
+        repetitionTimer.reset()
         crossfadePreparation?.cancel()
         crossfadeAttempted = false
         crossfadeAudio.clear()
@@ -465,6 +489,7 @@ class AudioPlayerService : MediaSessionService() {
         if (pendingRewindMillis != null) pendingRewindMillis = 0
         setRecordingItems(0L)
         setPlaybackRequested(playWhenReady)
+        checkRepetitionDuration()
     }
 
     private fun updateRepeatSection(mode: PlaybackMode) {
@@ -689,6 +714,7 @@ class AudioPlayerService : MediaSessionService() {
     }
 
     private fun stopPlayback() {
+        repetitionTimer.reset()
         advanceJob?.cancel()
         crossfadePreparation?.cancel()
         crossfadeAudio.clear()

@@ -179,6 +179,11 @@
     <string name="offline_audio_delete_failed">Einige Audiodateien konnten nicht gelöscht werden. Bitte erneut versuchen.</string>
     <string name="audio_playback">Audiowiedergabe</string>
     <string name="audio_playback_mode">Wiedergabemodus</string>
+    <string name="audio_repetition_duration">Wiederholungsdauer</string>
+    <string name="audio_repetition_duration_value">Wiederholungsdauer · %1$s</string>
+    <string name="audio_repetition_infinite">Unendlich</string>
+    <string name="audio_repetition_minutes">Minuten (3–60)</string>
+    <string name="audio_repetition_minutes_value">%1$d Min.</string>
     <string name="audio_mode_stop">Nach diesem Lied stoppen</string>
     <string name="audio_mode_repeat">Dieses Lied wiederholen</string>
     <string name="audio_mode_next">Mit dem nächsten Lied fortfahren</string>

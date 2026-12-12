@@ -17,12 +17,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Switch
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -46,12 +49,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.KeyboardType
 import de.jeisfeld.songarchive.R
 import de.jeisfeld.songarchive.network.DefaultNetworkConnection
 import de.jeisfeld.songarchive.audio.AudioInterruptionMode
 import de.jeisfeld.songarchive.audio.AudioSyncStatus
 import de.jeisfeld.songarchive.audio.OfflineAudio
 import de.jeisfeld.songarchive.audio.PlaybackMode
+import de.jeisfeld.songarchive.audio.RepetitionDuration
 import de.jeisfeld.songarchive.ui.theme.AppColors
 import de.jeisfeld.songarchive.utils.LanguageUtil
 import java.util.Date
@@ -238,43 +243,61 @@ private fun PlaybackModeSetting() {
     val mode by remember(context) { PlaybackMode.observe(context) }
         .collectAsState(initial = PlaybackMode.load(context))
     var showDialog by rememberSaveable { mutableStateOf(false) }
+    var showDuration by rememberSaveable { mutableStateOf(false) }
+    val duration by remember(context) { RepetitionDuration.observe(context) }
+        .collectAsState(initial = RepetitionDuration.load(context))
     val label = stringResource(R.string.audio_playback_mode)
     TextButton(onClick = { showDialog = true }) {
         Text("$label: ${stringResource(mode.label)}")
     }
 
-    if (showDialog) {
+    if (showDuration) {
+        RepetitionDurationDialog(duration, onDismiss = { showDuration = false }) {
+            RepetitionDuration.save(context, it)
+            showDuration = false
+        }
+    } else if (showDialog) {
         AlertDialog(
             onDismissRequest = { showDialog = false },
             title = { Text(label) },
             text = {
-                Column(modifier = Modifier.selectableGroup()) {
-                    PlaybackMode.entries.forEach { option ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth().selectable(
-                                selected = mode == option,
-                                role = Role.RadioButton,
-                                onClick = {
-                                    option.save(context)
-                                    showDialog = false
-                                }
-                            ).heightIn(min = dimensionResource(R.dimen.icon_size_large)),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(
-                                selected = mode == option,
-                                onClick = null,
-                                colors = RadioButtonDefaults.colors(
-                                    selectedColor = AppColors.TextColor,
-                                    unselectedColor = AppColors.TextColorLight
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    Column(modifier = Modifier.selectableGroup()) {
+                        PlaybackMode.entries.forEach { option ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth().selectable(
+                                    selected = mode == option,
+                                    role = Role.RadioButton,
+                                    onClick = {
+                                        option.save(context)
+                                        showDialog = false
+                                    }
+                                ).heightIn(min = dimensionResource(R.dimen.icon_size_large)),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                RadioButton(
+                                    selected = mode == option,
+                                    onClick = null,
+                                    colors = RadioButtonDefaults.colors(
+                                        selectedColor = AppColors.TextColor,
+                                        unselectedColor = AppColors.TextColorLight
+                                    )
                                 )
-                            )
-                            Text(
-                                text = stringResource(option.label),
-                                modifier = Modifier.padding(start = dimensionResource(R.dimen.spacing_medium)),
-                                color = AppColors.TextColor
-                            )
+                                Text(
+                                    text = stringResource(option.label),
+                                    modifier = Modifier.padding(start = dimensionResource(R.dimen.spacing_medium)),
+                                    color = AppColors.TextColor
+                                )
+                            }
                         }
+                    }
+                    val durationText = if (duration == RepetitionDuration.INFINITE) {
+                        stringResource(R.string.audio_repetition_infinite)
+                    } else {
+                        stringResource(R.string.audio_repetition_minutes_value, duration)
+                    }
+                    TextButton(onClick = { showDuration = true }) {
+                        Text(stringResource(R.string.audio_repetition_duration_value, durationText))
                     }
                 }
             },
@@ -283,6 +306,55 @@ private fun PlaybackModeSetting() {
             }
         )
     }
+}
+
+@Composable
+private fun RepetitionDurationDialog(currentMinutes: Int, onDismiss: () -> Unit, onSave: (Int) -> Unit) {
+    var infinite by rememberSaveable { mutableStateOf(currentMinutes == RepetitionDuration.INFINITE) }
+    var input by rememberSaveable {
+        mutableStateOf(currentMinutes.takeIf { it != RepetitionDuration.INFINITE }?.toString().orEmpty())
+    }
+    val minutes = input.toIntOrNull()?.takeIf { it in RepetitionDuration.finiteMinutes }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.audio_repetition_duration)) },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().toggleable(
+                        value = infinite,
+                        role = Role.Switch,
+                        onValueChange = { infinite = it }
+                    ),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(stringResource(R.string.audio_repetition_infinite))
+                    Switch(checked = infinite, onCheckedChange = null)
+                }
+                if (!infinite) {
+                    OutlinedTextField(
+                        value = input,
+                        onValueChange = { if (it.length <= 2 && it.all(Char::isDigit)) input = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text(stringResource(R.string.audio_repetition_minutes)) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        isError = input.isNotEmpty() && minutes == null
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = infinite || minutes != null,
+                onClick = { onSave(if (infinite) RepetitionDuration.INFINITE else requireNotNull(minutes)) }
+            ) { Text(stringResource(R.string.save)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+        }
+    )
 }
 
 @Composable
