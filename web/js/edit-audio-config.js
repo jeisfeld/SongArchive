@@ -3,8 +3,11 @@
     const primary = document.getElementById('mp3filename');
     const alternate = document.getElementById('mp3filename2');
     const status = document.getElementById('audio-config-status');
-    const insert = document.getElementById('audio-config-template');
-    const preview = insert.querySelector('code');
+    const suggestions = document.getElementById('audio-config-templates');
+    const single = document.getElementById('audio-config-template');
+    const multiple = document.getElementById('audio-config-parts-template');
+    const singlePreview = single.querySelector('code');
+    const multiplePreview = multiple.querySelector('code');
     let filename = null;
     let cancelProbe = null;
 
@@ -13,10 +16,12 @@
         status.hidden = !message;
     }
 
-    function showTemplate(end) {
-        preview.textContent = `{"repeat": {"start": 0, "end": ${end}, "crossfade": 0}}`;
-        insert.hidden = false;
-        showStatus(end === null ? 'Enter the end time in seconds.' : '');
+    function showTemplates(end) {
+        const midpoint = end === null ? null : Math.round(end * 500) / 1000;
+        singlePreview.textContent = `{"repeat": {"start": 0, "end": ${end}, "crossfade": 0}}`;
+        multiplePreview.textContent = `{"repeat": {"parts": [{"start": 0, "end": ${midpoint}, "crossfade": 0}, {"start": ${midpoint}, "end": ${end}, "crossfade": 0}]}}`;
+        suggestions.hidden = false;
+        showStatus(end === null ? 'Enter the missing times in seconds.' : '');
     }
 
     function probeDuration(name) {
@@ -35,7 +40,7 @@
         function finish(end) {
             cancel();
             cancelProbe = null;
-            showTemplate(end);
+            showTemplates(end);
         }
 
         audio.onloadedmetadata = () => {
@@ -57,26 +62,28 @@
         cancelProbe?.();
         cancelProbe = null;
         filename = selected;
-        insert.hidden = true;
+        suggestions.hidden = true;
         showStatus('');
         if (selected === null) return;
 
         if (!/^[^/\\]+\.mp3$/i.test(selected)) {
-            showTemplate(null);
+            showTemplates(null);
             return;
         }
         showStatus('Reading MP3 duration…');
         cancelProbe = probeDuration(selected);
     }
 
-    insert.addEventListener('click', () => {
-        const template = preview.textContent;
-        const missingEnd = template.indexOf('null');
+    function insertTemplate(template) {
+        const missingTime = template.indexOf('null');
         field.value = template;
         field.focus();
-        if (missingEnd !== -1) field.setSelectionRange(missingEnd, missingEnd + 4);
+        if (missingTime !== -1) field.setSelectionRange(missingTime, missingTime + 4);
         field.dispatchEvent(new Event('input', { bubbles: true }));
-    });
+    }
+
+    single.addEventListener('click', () => insertTemplate(singlePreview.textContent));
+    multiple.addEventListener('click', () => insertTemplate(multiplePreview.textContent));
 
     field.addEventListener('input', updateSuggestion);
     field.addEventListener('focus', updateSuggestion);

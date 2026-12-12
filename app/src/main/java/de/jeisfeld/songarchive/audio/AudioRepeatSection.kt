@@ -1,6 +1,7 @@
 package de.jeisfeld.songarchive.audio
 
 import com.google.gson.GsonBuilder
+import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParseException
 import com.google.gson.Strictness
@@ -10,18 +11,50 @@ internal data class AudioRepeatSection(
     val startMillis: Long,
     val endMillis: Long,
     val crossfadeMillis: Long = 0
-) {
-    fun crossfade(): LoopCrossfade? {
-        val before = crossfadeMillis / 2
-        val after = crossfadeMillis - before
-        if (crossfadeMillis <= 0 || before > startMillis || crossfadeMillis >= endMillis - startMillis) {
-            return null
+)
+
+internal data class AudioRepeatSequence(val parts: List<AudioRepeatSection>) {
+    val firstStartMillis: Long get() = parts.first().startMillis
+    val firstPassEndMillis: Long get() = parts.last().endMillis
+
+    fun nextIndex(current: Int?): Int = if (current == null) 0 else (current + 1) % parts.size
+
+    fun crossfades(): Map<Int, LoopCrossfade> {
+        val candidates = buildMap {
+            parts.forEachIndexed { index, incoming ->
+                val outgoing = parts[(index + parts.lastIndex) % parts.size]
+                val before = incoming.crossfadeMillis / 2
+                val after = incoming.crossfadeMillis - before
+                if (incoming.crossfadeMillis > 0 && before <= incoming.startMillis &&
+                    before < outgoing.endMillis - outgoing.startMillis &&
+                    after < incoming.endMillis - incoming.startMillis
+                ) {
+                    put(index, LoopCrossfade(incoming.startMillis, outgoing.endMillis, before, after))
+                }
+            }
         }
-        return LoopCrossfade(startMillis, endMillis, before, after)
+        // Keep a playable body between each part's incoming and outgoing overlaps.
+        val conflicting = mutableSetOf<Int>()
+        parts.forEachIndexed { index, part ->
+            val next = nextIndex(index)
+            val incoming = candidates[index]?.afterMillis ?: 0
+            val outgoing = candidates[next]?.beforeMillis ?: 0
+            if (incoming + outgoing >= part.endMillis - part.startMillis) {
+                conflicting.add(index)
+                conflicting.add(next)
+            }
+        }
+        return candidates.filterKeys { it !in conflicting }
+    }
+
+    fun repeatIndexAt(positionMillis: Long, preferredIndex: Int): Int? {
+        fun AudioRepeatSection.containsPosition(): Boolean = positionMillis in startMillis until endMillis
+        if (parts[preferredIndex].containsPosition()) return preferredIndex
+        return parts.indexOfFirst { it.containsPosition() }.takeIf { it >= 0 }
     }
 
     fun recordingSeekPosition(positionMillis: Long): Long =
-        if (positionMillis >= endMillis) startMillis else positionMillis.coerceAtLeast(0)
+        if (positionMillis >= firstPassEndMillis) firstStartMillis else positionMillis.coerceAtLeast(0)
 }
 
 internal data class LoopCrossfade(
@@ -41,7 +74,7 @@ internal data class LoopCrossfade(
 
 private val audioConfigJson = GsonBuilder().setStrictness(Strictness.STRICT).create()
 
-internal fun parseAudioRepeatSection(config: String?): AudioRepeatSection? {
+internal fun parseAudioRepeatSequence(config: String?): AudioRepeatSequence? {
     if (config == null) return null
     val repeat = try {
         audioConfigJson.fromJson(config, JsonObject::class.java)?.get("repeat") as? JsonObject
@@ -49,9 +82,20 @@ internal fun parseAudioRepeatSection(config: String?): AudioRepeatSection? {
         null
     } ?: return null
 
-    val start = repeat.milliseconds("start") ?: return null
-    val end = repeat.milliseconds("end") ?: return null
-    val fade = if (repeat.has("crossfade")) repeat.milliseconds("crossfade") ?: return null else 0
+    val parts = if (repeat.has("parts")) {
+        val array = repeat.get("parts") as? JsonArray ?: return null
+        if (array.isEmpty) return null
+        array.map { entry -> (entry as? JsonObject)?.toRepeatSection() ?: return null }
+    } else {
+        listOf(repeat.toRepeatSection() ?: return null)
+    }
+    return AudioRepeatSequence(parts)
+}
+
+private fun JsonObject.toRepeatSection(): AudioRepeatSection? {
+    val start = milliseconds("start") ?: return null
+    val end = milliseconds("end") ?: return null
+    val fade = if (has("crossfade")) milliseconds("crossfade") ?: return null else 0
     if (end <= start) return null
     return AudioRepeatSection(start, end, fade)
 }

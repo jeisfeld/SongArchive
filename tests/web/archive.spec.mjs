@@ -1373,7 +1373,7 @@ test.describe('admin', () => {
         expect((await legacyMetadata.json()).chord_markup_revision).toBe(legacy.chord_markup_revision);
     });
 
-    test('the repeat JSON suggestion uses MP3 metadata and can be inserted', async ({ page }) => {
+    test('the repeat JSON suggestions use MP3 metadata and can be inserted', async ({ page }) => {
         const recording = fileURLToPath(new URL('../../app/src/androidTest/assets/loop-crossfade-tones.mp3', import.meta.url));
         await page.route('**/audio/songs/**', async route => {
             if (route.request().url().endsWith('/river.mp3') || route.request().url().endsWith('/alternate%20take%20%231.mp3')) {
@@ -1386,7 +1386,9 @@ test.describe('admin', () => {
         await page.goto('/admin/editsong.php?id=0012a');
         const input = page.getByLabel('Audio configuration (JSON)');
         const template = page.locator('#audio-config-template');
+        const partsTemplate = page.locator('#audio-config-parts-template');
         await expect(template).toBeHidden();
+        await expect(partsTemplate).toBeHidden();
         const duration = await page.evaluate(() => new Promise((resolve, reject) => {
             const audio = new Audio();
             audio.preload = 'metadata';
@@ -1402,6 +1404,18 @@ test.describe('admin', () => {
         const config = JSON.parse(await input.inputValue());
         expect(config).toEqual({ repeat: { start: 0, end, crossfade: 0 } });
         await expect(template).toBeHidden();
+
+        await input.fill('{r');
+        await expect(partsTemplate).toContainText(`"end": ${end},`);
+        await partsTemplate.click();
+        const midpoint = Math.round(end * 500) / 1000;
+        expect(JSON.parse(await input.inputValue())).toEqual({
+            repeat: { parts: [
+                { start: 0, end: midpoint, crossfade: 0 },
+                { start: midpoint, end, crossfade: 0 },
+            ] },
+        });
+        await expect(partsTemplate).toBeHidden();
 
         await page.getByLabel('MP3 Filename', { exact: true }).clear();
         const alternate = page.getByLabel('MP3 Filename 2');
@@ -1452,6 +1466,17 @@ test.describe('admin', () => {
             expect(after.songs.find(song => song.id === id).audio_config).toBe(updated);
             expect(after.audio_config_revision).not.toBe(before.audio_config_revision);
             expect((await getMetadata()).audio_config_revision).toBe(after.audio_config_revision);
+
+            const parts = '{"repeat":{"parts":[{"start":5,"end":10,"crossfade":1},{"start":15,"end":20,"crossfade":0.5}]}}';
+            await input.fill(parts);
+            await save.click();
+            await expect(page.getByText('Song updated successfully.')).toBeVisible();
+            expect((await getArchive()).songs.find(song => song.id === id).audio_config).toBe(parts);
+
+            await input.fill('{"repeat":{"parts":[]}}');
+            await save.click();
+            await expect(page.locator('.alert-error')).toContainText('valid repeat times');
+            expect((await getArchive()).songs.find(song => song.id === id).audio_config).toBe(parts);
 
             await input.fill('');
             await save.click();

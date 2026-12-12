@@ -6,34 +6,36 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class RepeatPlaybackPlanTest {
-    private val section = AudioRepeatSection(48_300, 72_400, 2_500)
-    private val fade = requireNotNull(section.crossfade())
+    private val section = AudioRepeatSequence(listOf(AudioRepeatSection(48_300, 72_400, 2_500)))
+    private val fades = section.crossfades()
+    private val fade = fades.getValue(0)
     private val firstPass = Body(0, 71_150)
-    private val loop = Body(49_550, 71_150)
+    private val loop = Body(49_550, 71_150, repeatIndex = 0)
 
     @Test
     fun enablingRepeatOnlyChangesTheEndOfThePlayingBody() {
-        val plan = planRepeatPlayback(Body(0), 60_000, section, fade)
+        val plan = planRepeatPlayback(Body(0), 60_000, section, fades)
 
         assertEquals(firstPass, plan.current)
-        assertEquals(listOf(Overlap(fade), loop), plan.upcoming)
+        assertEquals(listOf(Overlap(0, fade), loop), plan.upcoming)
     }
 
     @Test
     fun aLateModeChangeKeepsPlayingWithoutJumpingBack() {
+        val directEntry = loop.copy(startMillis = 48_300)
         assertEquals(
-            RepeatPlaybackPlan(Body(0, 72_400), listOf(loop)),
-            planRepeatPlayback(Body(0), 71_800, section, fade)
+            RepeatPlaybackPlan(Body(0, 72_400), listOf(directEntry)),
+            planRepeatPlayback(Body(0), 71_800, section, fades)
         )
         assertEquals(
-            RepeatPlaybackPlan(Body(0), listOf(loop)),
-            planRepeatPlayback(Body(0), 80_000, section, fade)
+            RepeatPlaybackPlan(Body(0), listOf(directEntry)),
+            planRepeatPlayback(Body(0), 80_000, section, fades)
         )
     }
 
     @Test
     fun turningOffRepeatBeforeTheCrossfadeContinuesAtTheExistingCut() {
-        val plan = planRepeatPlayback(firstPass, 68_000, section = null, fade = null)
+        val plan = planRepeatPlayback(firstPass, 68_000, sequence = null)
 
         assertEquals(firstPass, plan.current)
         assertEquals(listOf(Body(71_150)), plan.upcoming)
@@ -41,8 +43,8 @@ class RepeatPlaybackPlanTest {
 
     @Test
     fun turningOffRepeatDuringAnOverlapLetsTheBlendFinish() {
-        val overlap = Overlap(fade)
-        val plan = planRepeatPlayback(overlap, 72_000, section = null, fade = null)
+        val overlap = Overlap(0, fade)
+        val plan = planRepeatPlayback(overlap, 72_000, sequence = null)
 
         assertEquals(overlap, plan.current)
         assertEquals(listOf(Body(49_550)), plan.upcoming)
@@ -50,10 +52,54 @@ class RepeatPlaybackPlanTest {
 
     @Test
     fun continuingTheRepeatKeepsTheNextBodyAndQueuesAnotherOverlap() {
-        val overlap = Overlap(fade)
-        val plan = planRepeatPlayback(overlap, 72_000, section, fade)
+        val overlap = Overlap(0, fade)
+        val plan = planRepeatPlayback(overlap, 72_000, section, fades)
 
         assertEquals(overlap, plan.current)
         assertEquals(listOf(loop, overlap, loop), plan.upcoming)
     }
+
+    @Test
+    fun firstPassIgnoresEarlierEndsThenAlternatesInOrder() {
+        val sequence = AudioRepeatSequence(listOf(AudioRepeatSection(5_000, 10_000), AudioRepeatSection(15_000, 20_000)))
+        val first = Body(5_000, 10_000, repeatIndex = 0)
+        val second = Body(15_000, 20_000, repeatIndex = 1)
+
+        assertEquals(
+            RepeatPlaybackPlan(Body(0, 20_000), listOf(first)),
+            planRepeatPlayback(Body(0), 10_000, sequence)
+        )
+        assertEquals(RepeatPlaybackPlan(first, listOf(second)), planRepeatPlayback(first, 5_000, sequence))
+        assertEquals(RepeatPlaybackPlan(second, listOf(first)), planRepeatPlayback(second, 15_000, sequence))
+    }
+
+    @Test
+    fun overlapsUseTheIncomingPartsDurationAndAreSkippedWhenUnavailable() {
+        val sequence = AudioRepeatSequence(
+            listOf(AudioRepeatSection(5_000, 10_000, 1_000), AudioRepeatSection(15_000, 20_000, 500))
+        )
+        val fades = sequence.crossfades()
+        val intoFirst = Overlap(0, fades.getValue(0))
+        val intoSecond = Overlap(1, fades.getValue(1))
+        val first = Body(5_500, 9_750, repeatIndex = 0)
+        val second = Body(15_250, 19_500, repeatIndex = 1)
+
+        assertEquals(
+            RepeatPlaybackPlan(Body(0, 19_500), listOf(intoFirst, first)),
+            planRepeatPlayback(Body(0), 0, sequence, fades)
+        )
+        assertEquals(
+            RepeatPlaybackPlan(intoFirst, listOf(first, intoSecond, second)),
+            planRepeatPlayback(intoFirst, 20_000, sequence, fades)
+        )
+        assertEquals(
+            RepeatPlaybackPlan(intoSecond, listOf(second, intoFirst, first)),
+            planRepeatPlayback(intoSecond, 15_000, sequence, fades)
+        )
+        assertEquals(
+            RepeatPlaybackPlan(first.copy(endMillis = 10_000), listOf(Body(15_000, 19_500, repeatIndex = 1))),
+            planRepeatPlayback(Body(5_500, repeatIndex = 0), 5_500, sequence, mapOf(0 to fades.getValue(0)))
+        )
+    }
+
 }

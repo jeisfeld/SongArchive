@@ -28,7 +28,7 @@ class LoopCrossfadeAudioTest {
             instrumentation.context.assets.open("loop-crossfade-tones.mp3").use { input ->
                 source.outputStream().use { input.copyTo(it) }
             }
-            val fade = requireNotNull(AudioRepeatSection(1000, 3000, 1000).crossfade())
+            val fade = requireNotNull(AudioRepeatSequence(listOf(AudioRepeatSection(1000, 3000, 1000))).crossfades()[0])
             val transition = withTimeout(10_000) {
                 withContext(Dispatchers.IO) {
                     prepareLoopCrossfade(context, Uri.fromFile(source), fade, directory)

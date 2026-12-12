@@ -62,13 +62,13 @@ class AudioPlayerService : MediaSessionService() {
     private var recordingDurationUs = C.TIME_UNSET
     private val mediaSources by lazy { DefaultMediaSourceFactory(this) }
     private val playerHandler by lazy { Handler(player.applicationLooper) }
-    private var repeatSection: AudioRepeatSection? = null
+    private var repeatSequence: AudioRepeatSequence? = null
     private var sectionIsActive = false
     private var crossfadePreparation: Job? = null
     private var crossfadeAttempted = false
-    private var crossfadeAudio: File? = null
+    private val crossfadeAudio = mutableMapOf<Int, File>()
     private val crossfadeDirectory = lazy { Files.createTempDirectory(cacheDir.toPath(), "playback-loop-").toFile() }
-    private var lastRecordingPosition = 0L
+    private var overlapMidpointReached = false
     private var queue: PlaybackQueue? = null
     private lateinit var player: ExoPlayer
     private lateinit var session: MediaSession
@@ -198,11 +198,12 @@ class AudioPlayerService : MediaSessionService() {
                 ) {
                     // A recording may be unseekable or shorter than the configured start time.
                     val position = player.currentMediaItem.recordingPosition(player.currentPosition)
-                    if (crossfadeAudio != null) {
+                    if (crossfadeAudio.isNotEmpty()) {
                         Log.w("AudioPlayerService", "Could not play loop crossfade", error)
-                        crossfadeAudio = null
+                        crossfadePreparation?.cancel()
+                        crossfadeAudio.clear()
                     } else {
-                        repeatSection = null
+                        repeatSequence = null
                     }
                     setRecordingItems(position)
                 } else if (PlaybackMode.load(this@AudioPlayerService) == PlaybackMode.NEXT) {
@@ -245,8 +246,9 @@ class AudioPlayerService : MediaSessionService() {
         when (PlaybackMode.load(this)) {
             PlaybackMode.STOP -> stopPlayback()
             PlaybackMode.REPEAT -> {
-                val section = repeatSection
-                if (section == null) player.seekTo(0L) else setRecordingItems(section.startMillis)
+                val sequence = repeatSequence
+                if (sequence == null) player.seekTo(0L)
+                else setRecordingItems(sequence.firstStartMillis, repeatIndex = 0)
                 setPlaybackRequested(true)
             }
             PlaybackMode.NEXT -> playAdjacent()
@@ -380,19 +382,27 @@ class AudioPlayerService : MediaSessionService() {
     }
 
     private fun seekRecording(positionMillis: Long) {
-        val section = repeatSection.takeIf { sectionIsActive }
-        val position = section?.recordingSeekPosition(positionMillis) ?: positionMillis
+        val sequence = repeatSequence.takeIf { sectionIsActive }
         when (val part = player.currentMediaItem.recordingPart()) {
             is RecordingPart.Body -> {
                 val end = part.endMillis
+                val position = if (sequence != null && part.repeatIndex == null) {
+                    sequence.recordingSeekPosition(positionMillis)
+                } else {
+                    positionMillis
+                }
                 if (position >= part.startMillis && (end == null || position < end)) {
                     player.seekTo(position - part.startMillis)
                 } else {
-                    setRecordingItems(position)
+                    val repeatIndex = part.repeatIndex?.let { sequence?.repeatIndexAt(position, it) }
+                    setRecordingItems(position, repeatIndex = repeatIndex)
                 }
             }
-            is RecordingPart.Overlap -> setRecordingItems(position)
-            null -> player.seekTo(position)
+            is RecordingPart.Overlap -> {
+                val repeatIndex = sequence?.repeatIndexAt(positionMillis, part.incomingIndex)
+                setRecordingItems(positionMillis, repeatIndex = repeatIndex)
+            }
+            null -> player.seekTo(positionMillis)
         }
     }
 
@@ -431,8 +441,8 @@ class AudioPlayerService : MediaSessionService() {
     private fun playTrack(selectedSong: Song, recording: Recording, playWhenReady: Boolean = true) {
         crossfadePreparation?.cancel()
         crossfadeAttempted = false
-        crossfadeAudio = null
-        lastRecordingPosition = 0L
+        crossfadeAudio.clear()
+        overlapMidpointReached = false
         song = selectedSong
         PlaybackViewModel.selectTrack(recording.index)
         notificationPlayer.refreshNavigation()
@@ -442,7 +452,7 @@ class AudioPlayerService : MediaSessionService() {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
             }, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         ))
-        repeatSection = parseAudioRepeatSection(selectedSong.audioConfig)
+        repeatSequence = parseAudioRepeatSequence(selectedSong.audioConfig)
         recordingDurationUs = C.TIME_UNSET
         recordingItem = MediaItem.Builder()
             .setMediaId(selectedSong.id)
@@ -461,10 +471,9 @@ class AudioPlayerService : MediaSessionService() {
         val item = recordingItem ?: return
         val playing = player.currentMediaItem ?: return
         val part = playing.recordingPart() ?: return
-        val section = repeatSection.takeIf { mode == PlaybackMode.REPEAT }
-        sectionIsActive = section != null
-        val fade = crossfadeAudio?.let { section?.crossfade() }
-        val plan = planRepeatPlayback(part, playing.recordingPosition(player.currentPosition), section, fade)
+        val sequence = repeatSequence.takeIf { mode == PlaybackMode.REPEAT }
+        sectionIsActive = sequence != null
+        val plan = planRepeatPlayback(part, playing.recordingPosition(player.currentPosition), sequence, readyCrossfades(sequence))
         val index = player.currentMediaItemIndex
 
         // Keep the active period and queued sources that already match the new plan.
@@ -479,21 +488,28 @@ class AudioPlayerService : MediaSessionService() {
             player.addMediaSources(plan.upcoming.drop(retained).map { partSource(item, it) })
         }
         if (part != plan.current) player.replaceMediaItem(index, partItem(item, plan.current))
-        if (section != null) prepareCrossfade(item, section)
+        if (sequence != null) prepareCrossfades(item, sequence)
     }
 
-    private fun setRecordingItems(position: Long, mode: PlaybackMode = PlaybackMode.load(this)) {
+    private fun setRecordingItems(
+        position: Long,
+        mode: PlaybackMode = PlaybackMode.load(this),
+        repeatIndex: Int? = null
+    ) {
         val item = recordingItem ?: return
-        val section = repeatSection.takeIf { mode == PlaybackMode.REPEAT }
-        sectionIsActive = section != null
-        if (repeatSection == null) {
+        val sequence = repeatSequence.takeIf { mode == PlaybackMode.REPEAT }
+        sectionIsActive = sequence != null
+        if (repeatSequence == null) {
             player.setMediaItem(item, position)
         } else {
-            val fade = crossfadeAudio?.let { section?.crossfade() }
-            val normalized = section?.recordingSeekPosition(position) ?: position
-            val loopStart = fade?.loopBodyStartMillis ?: section?.startMillis ?: 0L
-            val start = if (normalized >= loopStart) loopStart else 0L
-            val plan = planRepeatPlayback(RecordingPart.Body(start), normalized, section, fade)
+            val normalized = if (repeatIndex == null) sequence?.recordingSeekPosition(position) ?: position else position
+            val start = repeatIndex?.let { sequence?.parts?.get(it)?.startMillis } ?: 0L
+            val plan = planRepeatPlayback(
+                RecordingPart.Body(start, repeatIndex = repeatIndex),
+                normalized,
+                sequence,
+                readyCrossfades(sequence)
+            )
             player.setMediaSources(
                 (listOf(plan.current) + plan.upcoming).map { partSource(item, it) },
                 0,
@@ -501,31 +517,33 @@ class AudioPlayerService : MediaSessionService() {
             )
         }
         player.prepare()
-        if (section != null) prepareCrossfade(item, section)
+        if (sequence != null) prepareCrossfades(item, sequence)
     }
 
-    private fun prepareCrossfade(item: MediaItem, section: AudioRepeatSection) {
+    private fun readyCrossfades(sequence: AudioRepeatSequence?): Map<Int, LoopCrossfade> =
+        sequence?.crossfades()?.filterKeys { it in crossfadeAudio }.orEmpty()
+
+    private fun prepareCrossfades(item: MediaItem, sequence: AudioRepeatSequence) {
         if (crossfadeAttempted) return
-        val fade = section.crossfade() ?: return
         val uri = item.localConfiguration?.uri ?: return
         crossfadeAttempted = true
         crossfadePreparation = playbackScope.launch {
-            val overlap = try {
-                withTimeoutOrNull(15_000) {
-                    withContext(Dispatchers.IO) {
-                        prepareLoopCrossfade(applicationContext, uri, fade, crossfadeDirectory.value)
+            for ((index, fade) in sequence.crossfades()) {
+                val overlap = try {
+                    withTimeoutOrNull(15_000) {
+                        withContext(Dispatchers.IO) {
+                            prepareLoopCrossfade(applicationContext, uri, fade, crossfadeDirectory.value)
+                        }
                     }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    Log.w("AudioPlayerService", "Could not prepare loop crossfade into part ${index + 1}", error)
+                    null
                 }
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                Log.w("AudioPlayerService", "Could not prepare loop crossfade", error)
-                null
-            }
-            if (overlap != null && recordingItem === item && repeatSection == section) {
-                crossfadeAudio = overlap
-                if (sectionIsActive) {
-                    updateRepeatSection(PlaybackMode.load(this@AudioPlayerService))
+                if (overlap != null && recordingItem === item && repeatSequence == sequence) {
+                    crossfadeAudio[index] = overlap
+                    if (sectionIsActive) updateRepeatSection(PlaybackMode.load(this@AudioPlayerService))
                 }
             }
         }
@@ -540,7 +558,7 @@ class AudioPlayerService : MediaSessionService() {
             .setTag(part)
             .build()
         is RecordingPart.Overlap -> item.buildUpon()
-            .setUri(Uri.fromFile(requireNotNull(crossfadeAudio)))
+            .setUri(Uri.fromFile(crossfadeAudio.getValue(part.incomingIndex)))
             .setTag(part)
             .build()
     }
@@ -673,12 +691,12 @@ class AudioPlayerService : MediaSessionService() {
     private fun stopPlayback() {
         advanceJob?.cancel()
         crossfadePreparation?.cancel()
-        crossfadeAudio = null
+        crossfadeAudio.clear()
         abandonAudioFocus()
         player.pause()
         song = null
         recordingItem = null
-        repeatSection = null
+        repeatSequence = null
         sectionIsActive = false
         queue = null
         notificationPlayer.refreshNavigation()
@@ -694,11 +712,12 @@ class AudioPlayerService : MediaSessionService() {
             PlaybackViewModel.updatePlaybackState(null, false, 0L, 0L)
         } else {
             val item = player.currentMediaItem
-            val position = item.recordingPosition(player.currentPosition)
+            val clipPosition = player.currentPosition
+            val position = item.recordingPosition(clipPosition)
             val fade = item.loopCrossfade()
-            val jumped = reportCrossfadeJump && fade != null &&
-                lastRecordingPosition >= fade.outgoingStartMillis && position < fade.outgoingStartMillis
-            lastRecordingPosition = position
+            val enteredIncomingHalf = fade != null && clipPosition >= fade.beforeMillis
+            val jumped = reportCrossfadeJump && enteredIncomingHalf && !overlapMidpointReached
+            overlapMidpointReached = enteredIncomingHalf
             if (jumped) notificationPlayer.reportCrossfadeJump(position)
             PlaybackViewModel.updatePlaybackState(
                 current,

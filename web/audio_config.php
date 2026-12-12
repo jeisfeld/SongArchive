@@ -10,9 +10,27 @@ function validAudioConfig($config): bool {
     if (!is_object($repeat)) {
         return false;
     }
-    $start = $repeat->start ?? null;
-    $end = $repeat->end ?? null;
-    $crossfade = property_exists($repeat, 'crossfade') ? $repeat->crossfade : 0;
+    if (property_exists($repeat, 'parts')) {
+        if (!is_array($repeat->parts) || $repeat->parts === []) {
+            return false;
+        }
+        foreach ($repeat->parts as $part) {
+            if (!validAudioRepeatPart($part)) {
+                return false;
+            }
+        }
+        return true;
+    }
+    return validAudioRepeatPart($repeat);
+}
+
+function validAudioRepeatPart($part): bool {
+    if (!is_object($part)) {
+        return false;
+    }
+    $start = $part->start ?? null;
+    $end = $part->end ?? null;
+    $crossfade = property_exists($part, 'crossfade') ? $part->crossfade : 0;
     foreach ([$start, $end, $crossfade] as $seconds) {
         if ((!is_int($seconds) && !is_float($seconds)) || !is_finite($seconds) ||
                 $seconds < 0 || $seconds >= 9e12) {
