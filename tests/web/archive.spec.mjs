@@ -1373,65 +1373,102 @@ test.describe('admin', () => {
         expect((await legacyMetadata.json()).chord_markup_revision).toBe(legacy.chord_markup_revision);
     });
 
-    test('the repeat JSON suggestions use MP3 metadata and can be inserted', async ({ page }) => {
+    test('audio repeat buttons insert only missing sections and use the selected part count', async ({ page }) => {
         const recording = fileURLToPath(new URL('../../app/src/androidTest/assets/loop-crossfade-tones.mp3', import.meta.url));
-        await page.route('**/audio/songs/**', async route => {
-            if (route.request().url().endsWith('/river.mp3') || route.request().url().endsWith('/alternate%20take%20%231.mp3')) {
-                await route.fulfill({ path: recording, contentType: 'audio/mpeg' });
-            } else {
-                await route.fulfill({ status: 404 });
-            }
-        });
-
+        await page.route('**/audio/songs/**', route => route.fulfill({ path: recording, contentType: 'audio/mpeg' }));
         await page.goto('/admin/editsong.php?id=0012a');
+
         const input = page.getByLabel('Audio configuration (JSON)');
-        const template = page.locator('#audio-config-template');
-        const partsTemplate = page.locator('#audio-config-parts-template');
-        await expect(template).toBeHidden();
-        await expect(partsTemplate).toBeHidden();
-        const duration = await page.evaluate(() => new Promise((resolve, reject) => {
+        const loop = page.getByRole('button', { name: 'Insert loop', exact: true });
+        const parts = page.getByRole('button', { name: 'Insert parts', exact: true });
+        const parts2 = page.getByRole('button', { name: 'Insert parts2', exact: true });
+        await expect(loop).toBeHidden();
+        const durationMillis = await page.evaluate(() => new Promise((resolve, reject) => {
             const audio = new Audio();
             audio.preload = 'metadata';
-            audio.onloadedmetadata = () => resolve(audio.duration);
+            audio.onloadedmetadata = () => resolve(Math.round(audio.duration * 1000));
             audio.onerror = () => reject(new Error('Could not read the test MP3 duration'));
             audio.src = '../audio/songs/river.mp3';
         }));
-        const end = Math.round(duration * 1000) / 1000;
 
-        await input.fill('{r');
-        await expect(template).toContainText(`"end": ${end},`);
-        await template.click();
-        const config = JSON.parse(await input.inputValue());
-        expect(config).toEqual({ repeat: { start: 0, end, crossfade: 0 } });
-        await expect(template).toBeHidden();
+        await input.focus();
+        for (const button of [loop, parts, parts2]) await expect(button).toBeVisible();
+        await loop.click();
+        await expect(loop).toBeHidden();
+        const directLoop = { start: 0, end: durationMillis / 1000, crossfade: 1 };
+        expect(JSON.parse(await input.inputValue())).toEqual({ repeat: directLoop });
 
-        await input.fill('{r');
-        await expect(partsTemplate).toContainText(`"end": ${end},`);
-        await partsTemplate.click();
-        const midpoint = Math.round(end * 500) / 1000;
-        expect(JSON.parse(await input.inputValue())).toEqual({
-            repeat: { parts: [
-                { start: 0, end: midpoint, crossfade: 0 },
-                { start: midpoint, end, crossfade: 0 },
-            ] },
+        // Include unknown settings and numbers that cannot round-trip through JSON.stringify.
+        const existing = '{\n  "extras": {"repeat": {"brace": "}", "large": 9007199254740993}},\n'
+            + '  "repeat": {"start": 0.1, "end": 0.9, "crossfade": 0, "marker": "keep"}\n}';
+        await input.fill(existing);
+        await expect(loop).toBeHidden();
+        await input.press('Tab');
+        await expect(parts).toBeFocused();
+        page.once('dialog', async dialog => {
+            expect(dialog.defaultValue()).toBe('2');
+            await dialog.accept(dialog.defaultValue());
         });
-        await expect(partsTemplate).toBeHidden();
+        await parts.press('Enter');
+        await expect(parts).toBeHidden();
 
-        await page.getByLabel('MP3 Filename', { exact: true }).clear();
-        const alternate = page.getByLabel('MP3 Filename 2');
-        await alternate.fill('alternate take #1.mp3');
-        await input.fill('{"r');
-        await expect(template).toContainText(`"end": ${end},`);
-        await template.click();
-        expect(JSON.parse(await input.inputValue())).toEqual(config);
+        const afterParts = await input.inputValue();
+        expect(afterParts).toContain('"large": 9007199254740993');
+        expect(afterParts).toContain('"start": 0.1, "end": 0.9, "crossfade": 0, "marker": "keep"');
+        const expectedParts = count => {
+            const boundary = index => Math.round(durationMillis * index / count) / 1000;
+            return Array.from({ length: count }, (_, index) => ({
+                start: boundary(index), end: boundary(index + 1), crossfade: 1,
+            }));
+        };
+        expect(JSON.parse(afterParts).repeat.parts).toEqual(expectedParts(2));
 
-        await alternate.fill('unavailable.mp3');
-        await input.fill('{r');
-        await expect(template).toContainText('"end": null');
-        await template.click();
-        await expect(input).toHaveValue('{"repeat": {"start": 0, "end": null, "crossfade": 0}}');
+        page.once('dialog', dialog => dialog.dismiss());
+        await parts2.click();
+        await expect(input).toHaveValue(afterParts);
+        page.once('dialog', dialog => dialog.accept('3'));
+        await parts2.click();
+        await expect(parts2).toBeHidden();
+        expect(JSON.parse(await input.inputValue())).toEqual({
+            ...JSON.parse(afterParts),
+            repeat: { ...JSON.parse(afterParts).repeat, parts2: expectedParts(3) },
+        });
+
+        await input.fill('{"repeat":{"parts2":[{"start":0,"end":1}],"crossfade":0.25},"keep":true}');
+        await expect(loop).toBeVisible();
+        await expect(parts2).toBeHidden();
+        await loop.click();
+        expect(JSON.parse(await input.inputValue())).toEqual({
+            repeat: { ...directLoop, crossfade: 0.25, parts2: [{ start: 0, end: 1 }] },
+            keep: true,
+        });
+    });
+
+    test('repeat insertion leaves invalid JSON alone and selects missing times without MP3 metadata', async ({ page }) => {
+        await page.route('**/audio/songs/**', route => route.fulfill({ status: 404 }));
+        await page.goto('/admin/editsong.php?id=0012a');
+        const input = page.getByLabel('Audio configuration (JSON)');
+        const loop = page.getByRole('button', { name: 'Insert loop', exact: true });
+        const parts = page.getByRole('button', { name: 'Insert parts', exact: true });
+        const status = page.locator('#audio-config-status');
+
+        await input.fill('{"repeat": {');
+        await expect(loop).toBeHidden();
+        await expect(parts).toBeHidden();
+        await expect(status).toContainText('Complete the JSON object');
+        await expect(input).toHaveValue('{"repeat": {');
+
+        await input.fill('{"repeat":{"start":0.25},"custom":true}');
+        await loop.click();
+        expect(JSON.parse(await input.inputValue())).toEqual({
+            repeat: { start: 0.25, end: null, crossfade: 1 }, custom: true,
+        });
+        await expect(status).toHaveText('Enter the missing times in seconds.');
         const selected = await input.evaluate(field => field.value.slice(field.selectionStart, field.selectionEnd));
         expect(selected).toBe('null');
+
+        await page.getByLabel('MP3 Filename 2').focus();
+        await expect(parts).toBeHidden();
     });
 
     test('the admin editor validates, saves and syncs audio configuration', async ({ page, request }) => {

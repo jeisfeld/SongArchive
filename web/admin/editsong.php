@@ -1044,13 +1044,8 @@ h1 {
 	min-height: 0;
 }
 
-.audio-config-template {
-	max-width: 100%;
-	text-align: left;
-}
-
-.audio-config-template code {
-	overflow-wrap: anywhere;
+#audio-config-templates button[hidden] {
+	display: none;
 }
 
 .chord-editor {
@@ -1792,14 +1787,11 @@ h1 {
 			<div class="form-group">
 				<label for="audio-config">Audio configuration (JSON)</label>
 				<textarea id="audio-config" name="audio_config" rows="1" spellcheck="false"><?php echo escapeHtml($songData['audio_config'] ?? ''); ?></textarea>
-				<p class="form-note" id="audio-config-status" role="status" hidden></p>
 				<div id="audio-config-templates" hidden>
-					<button type="button" class="link-meanings-btn audio-config-template" id="audio-config-template">
-						Insert <code></code>
-					</button>
-					<button type="button" class="link-meanings-btn audio-config-template" id="audio-config-parts-template">
-						Insert <code></code>
-					</button>
+					<p class="form-note" id="audio-config-status" role="status" hidden></p>
+					<button type="button" class="link-meanings-btn" data-repeat-insert="loop">Insert loop</button>
+					<button type="button" class="link-meanings-btn" data-repeat-insert="parts">Insert parts</button>
+					<button type="button" class="link-meanings-btn" data-repeat-insert="parts2">Insert parts2</button>
 				</div>
 			</div>
 
