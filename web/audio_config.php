@@ -18,9 +18,17 @@ function validAudioConfig($config): bool {
         if (!is_array($parts) || $parts === []) {
             return false;
         }
+        $previousEnd = null;
         foreach ($parts as $part) {
             if (!validAudioRepeatPart($part)) {
                 return false;
+            }
+            if ($key === 'parts2') {
+                $end = round($part->end * 1000);
+                if ($previousEnd !== null && $end <= $previousEnd) {
+                    return false;
+                }
+                $previousEnd = $end;
             }
         }
     }

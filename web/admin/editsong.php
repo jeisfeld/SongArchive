@@ -660,7 +660,7 @@ if ($_SERVER ['REQUEST_METHOD'] === 'POST') {
 			}
 			elseif (!is_string($audioConfigInput) ||
 					(trim($audioConfigInput) !== '' && !validAudioConfig(json_decode($audioConfigInput)))) {
-				$errorMessage = 'Enter a JSON audio configuration object with valid repeat times, or leave it blank.';
+				$errorMessage = 'Enter a JSON audio configuration object with valid repeat times, or leave it blank. The end times in parts2 must be strictly increasing.';
 			}
 			else {
 				$audioConfig = nullIfEmpty(trim($audioConfigInput));

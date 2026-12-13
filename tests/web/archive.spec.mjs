@@ -1478,7 +1478,7 @@ test.describe('admin', () => {
             await expect(page.locator('.alert-error')).toContainText('valid repeat times');
             expect((await getArchive()).songs.find(song => song.id === id).audio_config).toBe(parts);
 
-            const parts2 = parts.replace('"parts"', '"parts2"');
+            const parts2 = '{"repeat":{"parts2":[{"start":5,"end":15},{"start":10,"end":20}]}}';
             await input.fill(parts2);
             await save.click();
             await expect(page.getByText('Song updated successfully.')).toBeVisible();
@@ -1487,6 +1487,11 @@ test.describe('admin', () => {
             await input.fill('{"repeat":{"parts2":[{"start":10,"end":5}]}}');
             await save.click();
             await expect(page.locator('.alert-error')).toContainText('valid repeat times');
+            expect((await getArchive()).songs.find(song => song.id === id).audio_config).toBe(parts2);
+
+            await input.fill('{"repeat":{"parts2":[{"start":5,"end":20},{"start":10,"end":15}]}}');
+            await save.click();
+            await expect(page.locator('.alert-error')).toContainText('end times in parts2 must be strictly increasing');
             expect((await getArchive()).songs.find(song => song.id === id).audio_config).toBe(parts2);
 
             await input.fill('');

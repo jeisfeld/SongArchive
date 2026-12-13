@@ -94,7 +94,10 @@ internal fun parseAudioRepeatSequence(config: String?): AudioRepeatSequence? {
     } else {
         listOf(repeat.toRepeatSection() ?: return null)
     }
-    return AudioRepeatSequence(if (repeatEachPart) parts.sortedBy { it.endMillis } else parts, repeatEachPart)
+    if (repeatEachPart && parts.zipWithNext().any { (previous, next) -> next.endMillis <= previous.endMillis }) {
+        return null
+    }
+    return AudioRepeatSequence(parts, repeatEachPart)
 }
 
 private fun JsonObject.toRepeatSection(): AudioRepeatSection? {

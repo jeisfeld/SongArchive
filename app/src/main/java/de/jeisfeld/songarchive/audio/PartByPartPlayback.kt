@@ -34,10 +34,8 @@ internal fun planPartByPartPlayback(
 
     val body = current as Body
     val plan = sequence.partPassAt(positionMillis, body.repeatIndex, body.repeatPass, repetitions)
-    val end = plan?.let { pass ->
-        fades[pass.index]?.takeIf { positionMillis < it.outgoingStartMillis }?.outgoingStartMillis
-            ?: sequence.parts[pass.index].endMillis
-    }
+    val fade = plan?.let { sequence.fadeForPass(it, positionMillis, fades) }
+    val end = plan?.let { fade?.outgoingStartMillis ?: sequence.parts[it.index].endMillis }
     val adjusted = body.copy(
         endMillis = end,
         repeatIndex = plan?.index ?: body.repeatIndex,
@@ -54,20 +52,31 @@ internal fun planPartByPartPlayback(
 
     if (plan == null) return RepeatPlaybackPlan(adjusted, emptyList())
     val part = sequence.parts[plan.index]
-    val fade = fades[plan.index]?.takeIf { end == it.outgoingStartMillis }
     val nextPass = plan.number + 1
     val start = fade?.loopBodyStartMillis ?: part.startMillis
     // Pre-clip the next body so Media3 can buffer it before the jump. The final traversal
     // can run straight through the gap to the next part's repeat boundary.
     val afterJump = sequence.partPassAt(start, plan.index, nextPass, repetitions)
     val nextEnd = afterJump?.let { pass ->
-        fades[pass.index]?.outgoingStartMillis?.takeIf { start < it } ?: sequence.parts[pass.index].endMillis
+        sequence.fadeForPass(pass, start, fades)?.outgoingStartMillis ?: sequence.parts[pass.index].endMillis
     }
     val next = Body(start, nextEnd, afterJump?.index ?: plan.index, afterJump?.number ?: nextPass)
     return RepeatPlaybackPlan(adjusted, listOfNotNull(fade?.let { Overlap(plan.index, it, nextPass) }, next))
 }
 
 private data class PartPass(val index: Int, val number: Long)
+
+private fun AudioRepeatSequence.fadeForPass(
+    pass: PartPass,
+    positionMillis: Long,
+    fades: Map<Int, LoopCrossfade>
+): LoopCrossfade? {
+    val fade = fades[pass.index] ?: return null
+    val previousEnd = parts.getOrNull(pass.index - 1)?.endMillis
+    // On the first traversal of an overlapping part, let the previous part finish.
+    if (pass.number == 0L && previousEnd != null && fade.outgoingStartMillis < previousEnd) return null
+    return fade.takeIf { positionMillis < it.outgoingStartMillis }
+}
 
 private fun AudioRepeatSequence.partPassAt(
     positionMillis: Long,
