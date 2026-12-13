@@ -10,23 +10,23 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 internal enum class PlaybackMode(val label: Int) {
     STOP(R.string.audio_mode_stop),
     REPEAT(R.string.audio_mode_repeat),
     NEXT(R.string.audio_mode_next);
 
-    fun save(context: Context) {
+    fun save(context: Context, repeatStyle: RepeatStyle? = null) {
         val prefs = preferences(context)
         val previousMode = fromName(prefs.getString(KEY_MODE, null)) ?: STOP
         val lastNonRepeat = if (this == REPEAT) previousMode else this
         val editor = prefs.edit().putString(KEY_MODE, name)
+        if (repeatStyle != null) editor.putString(KEY_REPEAT_STYLE, repeatStyle.name)
         if (lastNonRepeat != REPEAT) editor.putString(KEY_LAST_NON_REPEAT, lastNonRepeat.name)
         editor.apply()
     }
-
-    fun repeatToggleTarget(lastNonRepeat: PlaybackMode?): PlaybackMode =
-        if (this != REPEAT) REPEAT else lastNonRepeat?.takeUnless { it == REPEAT } ?: STOP
 
     fun cycle(): PlaybackMode = when (this) {
         STOP -> REPEAT
@@ -44,6 +44,7 @@ internal enum class PlaybackMode(val label: Int) {
     companion object {
         private const val KEY_MODE = "mode"
         private const val KEY_LAST_NON_REPEAT = "last_non_repeat_mode"
+        private const val KEY_REPEAT_STYLE = "repeat_style"
 
         private fun preferences(context: Context): SharedPreferences =
             context.getSharedPreferences("audio_playback", Context.MODE_PRIVATE)
@@ -53,20 +54,42 @@ internal enum class PlaybackMode(val label: Int) {
         fun load(context: Context): PlaybackMode =
             fromName(preferences(context).getString(KEY_MODE, null)) ?: STOP
 
-        fun toggleRepeat(context: Context) {
+        fun cycleConfiguredRepeat(context: Context, config: AudioRepeatConfiguration) {
             val lastNonRepeat = fromName(preferences(context).getString(KEY_LAST_NON_REPEAT, null))
-            load(context).repeatToggleTarget(lastNonRepeat).save(context)
+            val target = loadSelection(context).cycleConfiguredRepeat(config, lastNonRepeat)
+            target.mode.save(context, target.repeatStyle.takeIf { target.mode == REPEAT })
         }
 
-        fun observe(context: Context): Flow<PlaybackMode> = callbackFlow {
+        fun loadSelection(context: Context): PlaybackSelection {
+            val repeatStyle = preferences(context).getString(KEY_REPEAT_STYLE, null)
+            return PlaybackSelection(load(context), RepeatStyle.entries.firstOrNull { it.name == repeatStyle }
+                ?: RepeatStyle.REGULAR)
+        }
+
+        fun observe(context: Context): Flow<PlaybackMode> =
+            observeSelection(context).map { it.mode }.distinctUntilChanged()
+
+        fun observeSelection(context: Context): Flow<PlaybackSelection> = callbackFlow {
             val preferences = preferences(context)
             val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-                if (key == KEY_MODE) trySend(load(context))
+                if (key == KEY_MODE || key == KEY_REPEAT_STYLE) trySend(loadSelection(context))
             }
             preferences.registerOnSharedPreferenceChangeListener(listener)
-            trySend(load(context))
+            trySend(loadSelection(context))
             awaitClose { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
-        }
+        }.distinctUntilChanged()
+    }
+}
+
+internal data class PlaybackSelection(val mode: PlaybackMode, val repeatStyle: RepeatStyle) {
+    fun cycleConfiguredRepeat(
+        config: AudioRepeatConfiguration,
+        lastNonRepeat: PlaybackMode?
+    ): PlaybackSelection = when {
+        mode != PlaybackMode.REPEAT -> PlaybackSelection(PlaybackMode.REPEAT, config.styleFor(RepeatStyle.REGULAR))
+        config.individual != null && config.styleFor(repeatStyle) == RepeatStyle.REGULAR ->
+            copy(repeatStyle = RepeatStyle.INDIVIDUAL)
+        else -> copy(mode = lastNonRepeat?.takeUnless { it == PlaybackMode.REPEAT } ?: PlaybackMode.STOP)
     }
 }
 

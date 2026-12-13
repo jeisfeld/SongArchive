@@ -17,12 +17,35 @@ class PlaybackQueueTest {
     }
 
     @Test
-    fun repeatToggleRestoresTheLastNonRepeatMode() {
-        assertEquals(PlaybackMode.REPEAT, PlaybackMode.NEXT.repeatToggleTarget(null))
-        assertEquals(PlaybackMode.REPEAT, PlaybackMode.STOP.repeatToggleTarget(PlaybackMode.STOP))
-        assertEquals(PlaybackMode.NEXT, PlaybackMode.REPEAT.repeatToggleTarget(PlaybackMode.NEXT))
-        assertEquals(PlaybackMode.STOP, PlaybackMode.REPEAT.repeatToggleTarget(PlaybackMode.STOP))
-        assertEquals(PlaybackMode.STOP, PlaybackMode.REPEAT.repeatToggleTarget(null))
+    fun configuredRepeatCyclesThroughBothStylesAndRestoresThePreviousMode() {
+        val config = requireNotNull(parseAudioRepeatConfiguration(
+            """{"repeat":{"start":2,"end":11,"parts2":[{"start":5,"end":8},{"start":10,"end":15}]}}"""
+        ))
+        for (off in listOf(PlaybackMode.STOP, PlaybackMode.NEXT)) {
+            val regular = PlaybackSelection(off, RepeatStyle.INDIVIDUAL).cycleConfiguredRepeat(config, off)
+            assertEquals(PlaybackSelection(PlaybackMode.REPEAT, RepeatStyle.REGULAR), regular)
+            assertEquals(AudioRepeatSection(2_000, 11_000), config.sequenceFor(regular.repeatStyle)?.parts?.single())
+            val individual = regular.cycleConfiguredRepeat(config, off)
+            assertEquals(PlaybackSelection(PlaybackMode.REPEAT, RepeatStyle.INDIVIDUAL), individual)
+            assertEquals(2, config.sequenceFor(individual.repeatStyle)?.parts?.size)
+            assertEquals(off, individual.cycleConfiguredRepeat(config, off).mode)
+        }
+    }
+
+    @Test
+    fun aSongWithOneConfiguredStyleTogglesDirectlyBackToThePreviousMode() {
+        val parts = listOf(AudioRepeatSection(5_000, 10_000))
+        val regular = AudioRepeatConfiguration(AudioRepeatSequence(parts), individual = null)
+        val individual = AudioRepeatConfiguration(regular = null, individual = AudioRepeatSequence(parts, repeatEachPart = true))
+        for ((config, style) in listOf(regular to RepeatStyle.REGULAR, individual to RepeatStyle.INDIVIDUAL)) {
+            val active = PlaybackSelection(PlaybackMode.NEXT, RepeatStyle.REGULAR)
+                .cycleConfiguredRepeat(config, PlaybackMode.NEXT)
+            assertEquals(PlaybackSelection(PlaybackMode.REPEAT, style), active)
+            assertEquals(config.sequenceFor(style), config.sequenceFor(RepeatStyle.REGULAR))
+            assertEquals(config.sequenceFor(style), config.sequenceFor(RepeatStyle.INDIVIDUAL))
+            assertEquals(PlaybackMode.NEXT, active.cycleConfiguredRepeat(config, PlaybackMode.NEXT).mode)
+            assertEquals(PlaybackMode.STOP, active.cycleConfiguredRepeat(config, null).mode)
+        }
     }
 
     @Test

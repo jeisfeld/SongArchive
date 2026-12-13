@@ -187,6 +187,7 @@
     <string name="audio_repetition_minutes_value">%1$s Min.</string>
     <string name="audio_repeat_on">Ein</string>
     <string name="audio_repeat_off">Aus</string>
+    <string name="audio_repeat_individual_parts">Einzelne Abschnitte wiederholen</string>
     <string name="audio_mode_stop">Nach diesem Lied stoppen</string>
     <string name="audio_mode_repeat">Dieses Lied wiederholen</string>
     <string name="audio_mode_next">Mit dem nächsten Lied fortfahren</string>

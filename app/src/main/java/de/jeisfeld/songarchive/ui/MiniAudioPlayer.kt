@@ -42,11 +42,13 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import de.jeisfeld.songarchive.R
 import de.jeisfeld.songarchive.audio.AudioPlayerService
+import de.jeisfeld.songarchive.audio.AudioRepeatConfiguration
 import de.jeisfeld.songarchive.audio.OfflineAudio
 import de.jeisfeld.songarchive.audio.PlaybackMode
-import de.jeisfeld.songarchive.audio.parseAudioRepeatSequence
+import de.jeisfeld.songarchive.audio.RepeatStyle
 import de.jeisfeld.songarchive.audio.audioKey
 import de.jeisfeld.songarchive.audio.audioTracks
+import de.jeisfeld.songarchive.audio.parseAudioRepeatConfiguration
 import de.jeisfeld.songarchive.audio.rememberAudioOnline
 import de.jeisfeld.songarchive.audio.PlaybackViewModel
 import de.jeisfeld.songarchive.db.Song
@@ -65,7 +67,8 @@ fun MiniAudioPlayer(
     val downloadedAudio by OfflineAudio.get(context).downloads.collectAsState()
     val currentTrack by PlaybackViewModel.currentMp3Id.collectAsState()
     val tracks = song.audioTracks()
-    val hasRepeat = remember(song.audioConfig) { parseAudioRepeatSequence(song.audioConfig) != null }
+    val repeatConfig = remember(song.audioConfig) { parseAudioRepeatConfiguration(song.audioConfig) }
+    val hasRepeat = repeatConfig != null
 
     Card(
         modifier = Modifier
@@ -158,7 +161,7 @@ fun MiniAudioPlayer(
                 }
             }
 
-            if (hasRepeat) RepeatToggle(song.id, Modifier.padding(end = repeatSpacing))
+            if (repeatConfig != null) RepeatToggle(song.id, repeatConfig, Modifier.padding(end = repeatSpacing))
 
             // Play/Pause Toggle Button
             IconButton(modifier = Modifier.padding(end = dimensionResource(id = R.dimen.spacing_medium)).size(dimensionResource(id = R.dimen.icon_size_small)),
@@ -181,11 +184,13 @@ fun MiniAudioPlayer(
 }
 
 @Composable
-private fun RepeatToggle(songId: String, modifier: Modifier) {
+private fun RepeatToggle(songId: String, config: AudioRepeatConfiguration, modifier: Modifier) {
     val context = LocalContext.current
-    val mode by remember(context) { PlaybackMode.observe(context) }
-        .collectAsState(initial = PlaybackMode.load(context))
-    val repeating = mode == PlaybackMode.REPEAT
+    val selection by remember(context) { PlaybackMode.observeSelection(context) }
+        .collectAsState(initial = PlaybackMode.loadSelection(context))
+    val repeating = selection.mode == PlaybackMode.REPEAT
+    val style = config.styleFor(if (repeating) selection.repeatStyle else RepeatStyle.REGULAR)
+    val individual = style == RepeatStyle.INDIVIDUAL
     val description = stringResource(if (repeating) R.string.audio_repeat_on else R.string.audio_repeat_off)
     var showDuration by rememberSaveable(songId) { mutableStateOf(false) }
     val openDuration: (() -> Unit)? = if (repeating) {
@@ -200,7 +205,7 @@ private fun RepeatToggle(songId: String, modifier: Modifier) {
             .clip(CircleShape)
             .combinedClickable(
                 role = Role.Button,
-                onClick = { PlaybackMode.toggleRepeat(context) },
+                onClick = { PlaybackMode.cycleConfiguredRepeat(context, config) },
                 onLongClick = openDuration,
                 onLongClickLabel = if (repeating) stringResource(R.string.audio_repetition_duration) else null
             )
@@ -208,8 +213,10 @@ private fun RepeatToggle(songId: String, modifier: Modifier) {
         contentAlignment = Alignment.Center
     ) {
         Icon(
-            painter = painterResource(R.drawable.ic_repeat),
-            contentDescription = stringResource(R.string.audio_mode_repeat),
+            painter = painterResource(if (individual) R.drawable.ic_repeat_parts else R.drawable.ic_repeat),
+            contentDescription = stringResource(
+                if (individual) R.string.audio_repeat_individual_parts else R.string.audio_mode_repeat
+            ),
             tint = if (repeating) AppColors.TextColor else AppColors.ForegroundVeryLight,
             modifier = Modifier.size(dimensionResource(R.dimen.icon_size_small))
         )

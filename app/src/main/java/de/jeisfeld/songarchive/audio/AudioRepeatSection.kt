@@ -77,7 +77,25 @@ internal data class LoopCrossfade(
 
 private val audioConfigJson = GsonBuilder().setStrictness(Strictness.STRICT).create()
 
-internal fun parseAudioRepeatSequence(config: String?): AudioRepeatSequence? {
+internal enum class RepeatStyle { REGULAR, INDIVIDUAL }
+
+internal data class AudioRepeatConfiguration(
+    val regular: AudioRepeatSequence?,
+    val individual: AudioRepeatSequence?
+) {
+    fun styleFor(preferred: RepeatStyle): RepeatStyle = when {
+        regular == null -> RepeatStyle.INDIVIDUAL
+        individual == null -> RepeatStyle.REGULAR
+        else -> preferred
+    }
+
+    fun sequenceFor(preferred: RepeatStyle): AudioRepeatSequence? = when (styleFor(preferred)) {
+        RepeatStyle.REGULAR -> regular
+        RepeatStyle.INDIVIDUAL -> individual
+    }
+}
+
+internal fun parseAudioRepeatConfiguration(config: String?): AudioRepeatConfiguration? {
     if (config == null) return null
     val repeat = try {
         audioConfigJson.fromJson(config, JsonObject::class.java)?.get("repeat") as? JsonObject
@@ -85,19 +103,25 @@ internal fun parseAudioRepeatSequence(config: String?): AudioRepeatSequence? {
         null
     } ?: return null
 
-    val repeatEachPart = repeat.has("parts2")
-    val partsKey = if (repeatEachPart) "parts2" else "parts"
-    val parts = if (repeat.has(partsKey)) {
-        val array = repeat.get(partsKey) as? JsonArray ?: return null
-        if (array.isEmpty) return null
-        array.map { entry -> (entry as? JsonObject)?.toRepeatSection() ?: return null }
+    val regularParts = if (repeat.has("parts")) {
+        repeat.repeatParts("parts")
     } else {
-        listOf(repeat.toRepeatSection() ?: return null)
+        repeat.toRepeatSection()?.let { listOf(it) }
     }
-    if (repeatEachPart && parts.zipWithNext().any { (previous, next) -> next.endMillis <= previous.endMillis }) {
-        return null
+    val individualParts = repeat.repeatParts("parts2")?.takeIf { parts ->
+        parts.zipWithNext().all { (previous, next) -> next.endMillis > previous.endMillis }
     }
-    return AudioRepeatSequence(parts, repeatEachPart)
+    if (regularParts == null && individualParts == null) return null
+    return AudioRepeatConfiguration(
+        regular = regularParts?.let { AudioRepeatSequence(it) },
+        individual = individualParts?.let { AudioRepeatSequence(it, repeatEachPart = true) }
+    )
+}
+
+private fun JsonObject.repeatParts(key: String): List<AudioRepeatSection>? {
+    val array = get(key) as? JsonArray ?: return null
+    if (array.isEmpty) return null
+    return array.map { entry -> (entry as? JsonObject)?.toRepeatSection() ?: return null }
 }
 
 private fun JsonObject.toRepeatSection(): AudioRepeatSection? {

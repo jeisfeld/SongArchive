@@ -8,11 +8,11 @@ import org.junit.Test
 class AudioRepeatSectionTest {
     @Test
     fun parsesSecondBasedBoundariesAndAllowsFutureAudioOptions() {
-        val section = parseAudioRepeatSequence(
+        val section = parseAudioRepeatConfiguration(
             """{"repeat":{"start":34.567,"end":56.432,"crossfade":0.1},"futureOption":true}"""
-        )
+        )?.regular
         assertEquals(AudioRepeatSection(34_567, 56_432, 100), section?.parts?.single())
-        assertEquals(AudioRepeatSection(0, 1_200), parseAudioRepeatSequence("""{"repeat":{"start":0,"end":1.2}}""")?.parts?.single())
+        assertEquals(AudioRepeatSection(0, 1_200), parseAudioRepeatConfiguration("""{"repeat":{"start":0,"end":1.2}}""")?.regular?.parts?.single())
     }
 
     @Test
@@ -33,13 +33,13 @@ class AudioRepeatSectionTest {
             """{"repeat":{"parts":{"start":1,"end":2}}}""",
             """{"repeat":{"parts":[{"start":1,"end":2},{"start":4,"end":3}]}}"""
         )) {
-            assertNull(config, parseAudioRepeatSequence(config))
+            assertNull(config, parseAudioRepeatConfiguration(config))
         }
     }
 
     @Test
     fun aTwoPointFiveSecondFadeUsesWindowsCenteredOnBothCuts() {
-        val section = parseAudioRepeatSequence("""{"repeat":{"start":48.3,"end":72.4,"crossfade":2.5}}""")
+        val section = parseAudioRepeatConfiguration("""{"repeat":{"start":48.3,"end":72.4,"crossfade":2.5}}""")?.regular
         val fade = requireNotNull(section?.crossfades()?.get(0))
         assertEquals(47_050L, fade.incomingStartMillis)
         assertEquals(71_150L, fade.outgoingStartMillis)
@@ -63,9 +63,9 @@ class AudioRepeatSectionTest {
 
     @Test
     fun eachPartSetsTheFadeIntoItFromThePreviousPart() {
-        val sequence = requireNotNull(parseAudioRepeatSequence(
+        val sequence = requireNotNull(parseAudioRepeatConfiguration(
             """{"repeat":{"parts":[{"start":5,"end":10,"crossfade":1},{"start":15,"end":20,"crossfade":0.5}]}}"""
-        ))
+        )?.regular)
         assertEquals(20_000L, sequence.firstPassEndMillis)
         assertEquals(
             mapOf(0 to LoopCrossfade(5_000, 20_000, 500, 500), 1 to LoopCrossfade(15_000, 10_000, 250, 250)),

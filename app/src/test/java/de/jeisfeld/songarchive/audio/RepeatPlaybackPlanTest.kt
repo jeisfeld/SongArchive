@@ -105,9 +105,9 @@ class RepeatPlaybackPlanTest {
 
     @Test
     fun partsFollowListedOrderAcrossOverlappingAndEarlierRanges() {
-        val listed = requireNotNull(parseAudioRepeatSequence(
+        val listed = requireNotNull(parseAudioRepeatConfiguration(
             """{"repeat":{"parts":[{"start":15,"end":25},{"start":5,"end":20},{"start":8,"end":14}]}}"""
-        ))
+        )?.regular)
         val first = Body(15_000, 25_000, repeatIndex = 0)
         val second = Body(5_000, 20_000, repeatIndex = 1)
         val third = Body(8_000, 14_000, repeatIndex = 2)
