@@ -25,6 +25,51 @@ class PartByPartPlaybackTest {
     }
 
     @Test
+    fun seekingWithinTheCurrentClipCanSelectADifferentPart() {
+        val overlapping = AudioRepeatSequence(
+            listOf(AudioRepeatSection(10_000, 20_000), AudioRepeatSection(5_000, 30_000)),
+            repeatEachPart = true
+        )
+        val firstPass = Body(0, 20_000, repeatIndex = 0)
+        val plan = planIndefinitePartSeek(firstPass, 6_000, overlapping, emptyMap())
+
+        assertEquals(Body(5_000, 30_000, repeatIndex = 1), plan.current)
+        assertEquals(listOf(Body(5_000, 30_000, repeatIndex = 1, repeatPass = 1)), plan.upcoming)
+    }
+
+    @Test
+    fun seekingIntoAnOverlapKeepsTheCurrentPartWhenItContainsTheDestination() {
+        val overlapping = AudioRepeatSequence(
+            listOf(AudioRepeatSection(5_000, 12_000), AudioRepeatSection(9_000, 15_000)),
+            repeatEachPart = true
+        )
+        val second = Body(9_000, 15_000, repeatIndex = 1, repeatPass = 3)
+        val plan = planIndefinitePartSeek(second, 10_000, overlapping, emptyMap())
+
+        assertEquals(second, plan.current)
+        assertEquals(listOf(second.copy(repeatPass = 4)), plan.upcoming)
+    }
+
+    @Test
+    fun seekingBackFromTheEndingArmsThePartBoundaryAgain() {
+        val ending = Body(15_000, repeatIndex = 1, repeatPass = 2)
+        val plan = planIndefinitePartSeek(ending, 17_000, sequence, emptyMap())
+
+        assertEquals(ending.copy(endMillis = 21_000), plan.current)
+        assertEquals(listOf(Body(15_000, 21_000, repeatIndex = 1, repeatPass = 3)), plan.upcoming)
+    }
+
+    @Test
+    fun seekingPastTheCrossfadeStartStillLoopsTheSelectedPartAtItsEnd() {
+        val fades = sequence.crossfades()
+        val current = Overlap(0, fades.getValue(0), repeatPass = 1)
+        val plan = planIndefinitePartSeek(current, 20_900, sequence, fades)
+
+        assertEquals(Body(15_000, 21_000, repeatIndex = 1), plan.current)
+        assertEquals(listOf(Body(15_000, 20_750, repeatIndex = 1, repeatPass = 1)), plan.upcoming)
+    }
+
+    @Test
     fun finiteLimitBudgetsTheSameNumberOfExtraRepetitionsForEveryPart() {
         assertNull(sequence.extraRepetitionsPerPart(null, 30_000))
         assertEquals(0L, sequence.extraRepetitionsPerPart(40_999, 30_000))

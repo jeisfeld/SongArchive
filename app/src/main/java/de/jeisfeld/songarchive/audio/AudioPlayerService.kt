@@ -420,6 +420,17 @@ class AudioPlayerService : MediaSessionService() {
     }
 
     private fun seekRecording(positionMillis: Long) {
+        val selection = PlaybackMode.loadSelection(this)
+        val selectedSequence = repeatConfiguration?.sequenceFor(selection.repeatStyle)
+        if (selection.mode == PlaybackMode.REPEAT && selectedSequence != null) {
+            val replanParts = if (selectedSequence.repeatEachPart) repetitionLimitMillis == null
+                else selectedSequence.parts.size > 1
+            if (replanParts) {
+                seekRepeatParts(positionMillis, selection.repeatStyle, selectedSequence)
+                return
+            }
+        }
+
         val sequence = repeatSequence.takeIf { sectionIsActive }
         when (val part = player.currentMediaItem.recordingPart()) {
             is RecordingPart.Body -> {
@@ -442,6 +453,30 @@ class AudioPlayerService : MediaSessionService() {
             }
             null -> player.seekTo(positionMillis)
         }
+    }
+
+    private fun seekRepeatParts(positionMillis: Long, style: RepeatStyle, sequence: AudioRepeatSequence) {
+        val item = recordingItem ?: return
+        val current = player.currentMediaItem.recordingPart()
+        val changed = selectRepeatSequence(style)
+        sectionIsActive = true
+        val source = current.takeUnless { changed }
+        val fades = availableFades(sequence)
+        val (position, plan) = if (sequence.repeatEachPart) {
+            RepeatSeekPlan(positionMillis, planIndefinitePartSeek(source, positionMillis, sequence, fades))
+        } else {
+            planOrderedPartSeek(source, positionMillis, sequence, fades)
+        }
+        val body = plan.current as RecordingPart.Body
+        val offset = position - body.startMillis
+        if (!changed && body == current) {
+            player.seekTo(offset)
+            applyRepeatPlan(item, body, plan)
+        } else {
+            setRecordingPlan(item, plan, offset)
+            player.prepare()
+        }
+        prepareCrossfades(item, sequence)
     }
 
     private fun playAdjacent(forward: Boolean = true, automatic: Boolean = true) {
@@ -546,6 +581,11 @@ class AudioPlayerService : MediaSessionService() {
         }
         sectionIsActive = sequence != null
         val plan = planRecording(startingPart, playing.recordingPosition(player.currentPosition), sequence)
+        applyRepeatPlan(item, part, plan)
+        if (sequence != null) prepareCrossfades(item, sequence)
+    }
+
+    private fun applyRepeatPlan(item: MediaItem, part: RecordingPart, plan: RepeatPlaybackPlan) {
         val index = player.currentMediaItemIndex
 
         // Keep the active period and queued sources that already match the new plan.
@@ -560,7 +600,6 @@ class AudioPlayerService : MediaSessionService() {
             player.addMediaSources(plan.upcoming.drop(retained).map { partSource(item, it) })
         }
         if (part != plan.current) player.replaceMediaItem(index, partItem(item, plan.current))
-        if (sequence != null) prepareCrossfades(item, sequence)
     }
 
     private fun setRecordingItems(
@@ -580,22 +619,25 @@ class AudioPlayerService : MediaSessionService() {
             val normalized = if (index == null) sequence?.recordingSeekPosition(position) ?: position else position
             val start = index?.let { sequence?.parts?.get(it)?.startMillis } ?: 0L
             val plan = planRecording(RecordingPart.Body(start, repeatIndex = index), normalized, sequence)
-            player.setMediaSources(
-                (listOf(plan.current) + plan.upcoming).map { partSource(item, it) },
-                0,
-                normalized - start
-            )
+            setRecordingPlan(item, plan, normalized - start)
         }
         player.prepare()
         if (sequence != null) prepareCrossfades(item, sequence)
     }
+
+    private fun setRecordingPlan(item: MediaItem, plan: RepeatPlaybackPlan, offset: Long) {
+        player.setMediaSources((listOf(plan.current) + plan.upcoming).map { partSource(item, it) }, 0, offset)
+    }
+
+    private fun availableFades(sequence: AudioRepeatSequence?): Map<Int, LoopCrossfade> =
+        sequence?.crossfades()?.filterValues { it in crossfadeAudio }.orEmpty()
 
     private fun planRecording(
         part: RecordingPart,
         position: Long,
         sequence: AudioRepeatSequence?
     ): RepeatPlaybackPlan {
-        val fades = sequence?.crossfades()?.filterValues { it in crossfadeAudio }.orEmpty()
+        val fades = availableFades(sequence)
         if (sequence?.repeatEachPart != true) return planRepeatPlayback(part, position, sequence, fades)
 
         val repetitions = sequence.extraRepetitionsPerPart(repetitionLimitMillis, recordingDurationUs / 1000)

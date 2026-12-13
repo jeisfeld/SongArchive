@@ -74,6 +74,43 @@ class RepeatPlaybackPlanTest {
     }
 
     @Test
+    fun seekingDuringTheFirstPassStillPlaysThroughTheEarlierBoundary() {
+        val sequence = AudioRepeatSequence(listOf(AudioRepeatSection(5_000, 10_000), AudioRepeatSection(15_000, 20_000)))
+        val initial = Body(0, 20_000)
+        val first = Body(5_000, 10_000, repeatIndex = 0)
+
+        assertEquals(RepeatSeekPlan(7_000, RepeatPlaybackPlan(initial, listOf(first))),
+            planOrderedPartSeek(initial, 7_000, sequence, emptyMap()))
+        assertEquals(RepeatSeekPlan(5_000, RepeatPlaybackPlan(initial, listOf(first))),
+            planOrderedPartSeek(initial, 21_000, sequence, emptyMap()))
+    }
+
+    @Test
+    fun seekingDuringTheCycleSelectsThePartEvenInsideAnExistingClip() {
+        val sequence = AudioRepeatSequence(listOf(AudioRepeatSection(15_000, 25_000), AudioRepeatSection(5_000, 20_000)))
+        val existing = Body(5_000, 25_000, repeatIndex = 1)
+        val first = Body(15_000, 25_000, repeatIndex = 0)
+        val second = Body(5_000, 20_000, repeatIndex = 1)
+
+        assertEquals(RepeatSeekPlan(22_000, RepeatPlaybackPlan(first, listOf(second))),
+            planOrderedPartSeek(existing, 22_000, sequence, emptyMap()))
+        assertEquals(RepeatSeekPlan(17_000, RepeatPlaybackPlan(second, listOf(first))),
+            planOrderedPartSeek(existing, 17_000, sequence, emptyMap()))
+    }
+
+    @Test
+    fun seekingPastTheCrossfadeStartStillJumpsToTheNextListedPart() {
+        val sequence = AudioRepeatSequence(
+            listOf(AudioRepeatSection(15_000, 20_000, 1_000), AudioRepeatSection(5_000, 10_000, 500))
+        )
+        val first = Body(15_500, 19_750, repeatIndex = 0)
+        val second = Body(5_000, 9_500, repeatIndex = 1)
+
+        assertEquals(RepeatSeekPlan(19_900, RepeatPlaybackPlan(Body(15_000, 20_000, repeatIndex = 0), listOf(second))),
+            planOrderedPartSeek(first, 19_900, sequence, sequence.crossfades()))
+    }
+
+    @Test
     fun overlapsUseTheIncomingPartsDurationAndAreSkippedWhenUnavailable() {
         val sequence = AudioRepeatSequence(
             listOf(AudioRepeatSection(5_000, 10_000, 1_000), AudioRepeatSection(15_000, 20_000, 500))

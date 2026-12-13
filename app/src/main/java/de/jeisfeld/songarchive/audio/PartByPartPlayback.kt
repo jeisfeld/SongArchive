@@ -18,6 +18,21 @@ internal fun AudioRepeatSequence.extraRepetitionsPerPart(limitMillis: Long?, rec
     return if (roundMillis == 0L) 0 else extraMillis / roundMillis
 }
 
+internal fun planIndefinitePartSeek(
+    current: RecordingPart?,
+    positionMillis: Long,
+    sequence: AudioRepeatSequence,
+    fades: Map<Int, LoopCrossfade>
+): RepeatPlaybackPlan {
+    val containingIndex = sequence.repeatIndexAt(positionMillis, current.repeatIndexForSeek())
+    val targetIndex = containingIndex ?: sequence.parts.indexOfFirst { it.endMillis > positionMillis }
+        .takeIf { it >= 0 }
+    // Recalculate the boundary at the destination, including seeks past the crossfade start.
+    val start = containingIndex?.let { sequence.parts[it].startMillis } ?: 0L
+    val body = current.bodyForSeek(positionMillis, targetIndex, start)
+    return planPartByPartPlayback(body, positionMillis, sequence, fades, repetitions = null)
+}
+
 internal fun planPartByPartPlayback(
     current: RecordingPart,
     positionMillis: Long,

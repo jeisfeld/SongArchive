@@ -20,6 +20,36 @@ internal data class RepeatPlaybackPlan(
     val upcoming: List<RecordingPart>
 )
 
+internal data class RepeatSeekPlan(val positionMillis: Long, val playback: RepeatPlaybackPlan)
+
+internal fun RecordingPart?.repeatIndexForSeek(): Int? = when (this) {
+    is RecordingPart.Body -> repeatIndex
+    is RecordingPart.Overlap -> incomingIndex
+    null -> null
+}
+
+internal fun RecordingPart?.bodyForSeek(positionMillis: Long, index: Int?, startMillis: Long): RecordingPart.Body {
+    val reusable = (this as? RecordingPart.Body)?.takeIf {
+        it.repeatIndex == index && positionMillis >= it.startMillis &&
+            (it.endMillis == null || positionMillis < it.endMillis)
+    }
+    return reusable?.copy(endMillis = null) ?: RecordingPart.Body(startMillis, repeatIndex = index)
+}
+
+internal fun planOrderedPartSeek(
+    current: RecordingPart?,
+    positionMillis: Long,
+    sequence: AudioRepeatSequence,
+    fades: Map<Int, LoopCrossfade>
+): RepeatSeekPlan {
+    // During the initial pass, a seek still plays through to the last listed part's end.
+    val index = current.repeatIndexForSeek()?.let { sequence.repeatIndexAt(positionMillis, it) }
+    val position = if (index == null) sequence.recordingSeekPosition(positionMillis) else positionMillis
+    val start = index?.let { sequence.parts[it].startMillis } ?: 0L
+    val body = current.bodyForSeek(position, index, start)
+    return RepeatSeekPlan(position, planRepeatPlayback(body, position, sequence, fades))
+}
+
 internal fun planRepeatPlayback(
     current: RecordingPart,
     positionMillis: Long,
