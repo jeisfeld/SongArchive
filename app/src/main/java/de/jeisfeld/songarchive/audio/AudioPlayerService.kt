@@ -160,6 +160,7 @@ class AudioPlayerService : MediaSessionService() {
             RepetitionDuration.observe(this@AudioPlayerService).collect { minutes ->
                 repetitionLimitMillis = RepetitionDuration.limitMillis(minutes)
                 checkRepetitionDuration()
+                if (repeatSequence?.repeatEachPart == true) updateRepeatSection(PlaybackMode.load(this@AudioPlayerService))
             }
         }
         player.addListener(object : Player.Listener {
@@ -258,7 +259,8 @@ class AudioPlayerService : MediaSessionService() {
     }
 
     private fun checkRepetitionDuration() {
-        val repeating = song != null && PlaybackMode.load(this) == PlaybackMode.REPEAT
+        val repeating = song != null && repeatSequence?.repeatEachPart != true &&
+            PlaybackMode.load(this) == PlaybackMode.REPEAT
         val expired = repetitionTimer.update(
             nowMillis = SystemClock.elapsedRealtime(),
             repeating = repeating,
@@ -278,9 +280,14 @@ class AudioPlayerService : MediaSessionService() {
             PlaybackMode.STOP -> stopPlayback()
             PlaybackMode.REPEAT -> {
                 val sequence = repeatSequence
-                if (sequence == null) player.seekTo(0L)
-                else setRecordingItems(sequence.firstStartMillis, repeatIndex = 0)
-                setPlaybackRequested(true)
+                if (sequence?.repeatEachPart == true && repetitionLimitMillis != null) {
+                    PlaybackMode.STOP.save(this)
+                    stopPlayback()
+                } else {
+                    if (sequence == null) player.seekTo(0L)
+                    else setRecordingItems(sequence.firstStartMillis, repeatIndex = 0)
+                    setPlaybackRequested(true)
+                }
             }
             PlaybackMode.NEXT -> playAdjacent()
         }
@@ -505,8 +512,13 @@ class AudioPlayerService : MediaSessionService() {
         val playing = player.currentMediaItem ?: return
         val part = playing.recordingPart() ?: return
         val sequence = repeatSequence.takeIf { mode == PlaybackMode.REPEAT }
+        val startingPart = if (sequence?.repeatEachPart == true && !sectionIsActive && part is RecordingPart.Body) {
+            part.copy(repeatIndex = null, repeatPass = 0)
+        } else {
+            part
+        }
         sectionIsActive = sequence != null
-        val plan = planRepeatPlayback(part, playing.recordingPosition(player.currentPosition), sequence, readyCrossfades(sequence))
+        val plan = planRecording(startingPart, playing.recordingPosition(player.currentPosition), sequence)
         val index = player.currentMediaItemIndex
 
         // Keep the active period and queued sources that already match the new plan.
@@ -537,12 +549,7 @@ class AudioPlayerService : MediaSessionService() {
         } else {
             val normalized = if (repeatIndex == null) sequence?.recordingSeekPosition(position) ?: position else position
             val start = repeatIndex?.let { sequence?.parts?.get(it)?.startMillis } ?: 0L
-            val plan = planRepeatPlayback(
-                RecordingPart.Body(start, repeatIndex = repeatIndex),
-                normalized,
-                sequence,
-                readyCrossfades(sequence)
-            )
+            val plan = planRecording(RecordingPart.Body(start, repeatIndex = repeatIndex), normalized, sequence)
             player.setMediaSources(
                 (listOf(plan.current) + plan.upcoming).map { partSource(item, it) },
                 0,
@@ -553,8 +560,17 @@ class AudioPlayerService : MediaSessionService() {
         if (sequence != null) prepareCrossfades(item, sequence)
     }
 
-    private fun readyCrossfades(sequence: AudioRepeatSequence?): Map<Int, LoopCrossfade> =
-        sequence?.crossfades()?.filterKeys { it in crossfadeAudio }.orEmpty()
+    private fun planRecording(
+        part: RecordingPart,
+        position: Long,
+        sequence: AudioRepeatSequence?
+    ): RepeatPlaybackPlan {
+        val fades = sequence?.crossfades()?.filterKeys { it in crossfadeAudio }.orEmpty()
+        if (sequence?.repeatEachPart != true) return planRepeatPlayback(part, position, sequence, fades)
+
+        val repetitions = sequence.extraRepetitionsPerPart(repetitionLimitMillis, recordingDurationUs / 1000)
+        return planPartByPartPlayback(part, position, sequence, fades, repetitions)
+    }
 
     private fun prepareCrossfades(item: MediaItem, sequence: AudioRepeatSequence) {
         if (crossfadeAttempted) return
@@ -620,6 +636,9 @@ class AudioPlayerService : MediaSessionService() {
                             if (recordingItem === item && recordingDurationUs != duration) {
                                 recordingDurationUs = duration
                                 checkRepetitionDuration()
+                                if (repeatSequence?.repeatEachPart == true && sectionIsActive) {
+                                    updateRepeatSection(PlaybackMode.load(this@AudioPlayerService))
+                                }
                                 notificationPlayer.refreshNavigation()
                                 publishState()
                             }

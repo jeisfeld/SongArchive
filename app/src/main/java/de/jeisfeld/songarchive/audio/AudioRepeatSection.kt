@@ -13,7 +13,10 @@ internal data class AudioRepeatSection(
     val crossfadeMillis: Long = 0
 )
 
-internal data class AudioRepeatSequence(val parts: List<AudioRepeatSection>) {
+internal data class AudioRepeatSequence(
+    val parts: List<AudioRepeatSection>,
+    val repeatEachPart: Boolean = false
+) {
     val firstStartMillis: Long get() = parts.first().startMillis
     val firstPassEndMillis: Long get() = parts.last().endMillis
 
@@ -22,7 +25,7 @@ internal data class AudioRepeatSequence(val parts: List<AudioRepeatSection>) {
     fun crossfades(): Map<Int, LoopCrossfade> {
         val candidates = buildMap {
             parts.forEachIndexed { index, incoming ->
-                val outgoing = parts[(index + parts.lastIndex) % parts.size]
+                val outgoing = if (repeatEachPart) incoming else parts[(index + parts.lastIndex) % parts.size]
                 val before = incoming.crossfadeMillis / 2
                 val after = incoming.crossfadeMillis - before
                 if (incoming.crossfadeMillis > 0 && before <= incoming.startMillis &&
@@ -36,7 +39,7 @@ internal data class AudioRepeatSequence(val parts: List<AudioRepeatSection>) {
         // Keep a playable body between each part's incoming and outgoing overlaps.
         val conflicting = mutableSetOf<Int>()
         parts.forEachIndexed { index, part ->
-            val next = nextIndex(index)
+            val next = if (repeatEachPart) index else nextIndex(index)
             val incoming = candidates[index]?.afterMillis ?: 0
             val outgoing = candidates[next]?.beforeMillis ?: 0
             if (incoming + outgoing >= part.endMillis - part.startMillis) {
@@ -54,7 +57,7 @@ internal data class AudioRepeatSequence(val parts: List<AudioRepeatSection>) {
     }
 
     fun recordingSeekPosition(positionMillis: Long): Long =
-        if (positionMillis >= firstPassEndMillis) firstStartMillis else positionMillis.coerceAtLeast(0)
+        if (!repeatEachPart && positionMillis >= firstPassEndMillis) firstStartMillis else positionMillis.coerceAtLeast(0)
 }
 
 internal data class LoopCrossfade(
@@ -82,14 +85,16 @@ internal fun parseAudioRepeatSequence(config: String?): AudioRepeatSequence? {
         null
     } ?: return null
 
-    val parts = if (repeat.has("parts")) {
-        val array = repeat.get("parts") as? JsonArray ?: return null
+    val repeatEachPart = repeat.has("parts2")
+    val partsKey = if (repeatEachPart) "parts2" else "parts"
+    val parts = if (repeat.has(partsKey)) {
+        val array = repeat.get(partsKey) as? JsonArray ?: return null
         if (array.isEmpty) return null
         array.map { entry -> (entry as? JsonObject)?.toRepeatSection() ?: return null }
     } else {
         listOf(repeat.toRepeatSection() ?: return null)
     }
-    return AudioRepeatSequence(parts)
+    return AudioRepeatSequence(if (repeatEachPart) parts.sortedBy { it.endMillis } else parts, repeatEachPart)
 }
 
 private fun JsonObject.toRepeatSection(): AudioRepeatSection? {

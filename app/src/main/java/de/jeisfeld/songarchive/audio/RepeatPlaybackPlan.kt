@@ -5,10 +5,11 @@ internal sealed interface RecordingPart {
         val startMillis: Long,
         val endMillis: Long? = null,
         // A null index plays through the original recording, including the first pass.
-        val repeatIndex: Int? = null
+        val repeatIndex: Int? = null,
+        val repeatPass: Long = 0
     ) : RecordingPart
 
-    data class Overlap(val incomingIndex: Int, val fade: LoopCrossfade) : RecordingPart
+    data class Overlap(val incomingIndex: Int, val fade: LoopCrossfade, val repeatPass: Long = 0) : RecordingPart
 }
 
 internal fun AudioRepeatSequence?.canEndRepetition(part: RecordingPart?): Boolean =

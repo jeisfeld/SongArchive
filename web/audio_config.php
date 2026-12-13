@@ -10,18 +10,21 @@ function validAudioConfig($config): bool {
     if (!is_object($repeat)) {
         return false;
     }
-    if (property_exists($repeat, 'parts')) {
-        if (!is_array($repeat->parts) || $repeat->parts === []) {
+    foreach (['parts2', 'parts'] as $key) {
+        if (!property_exists($repeat, $key)) {
+            continue;
+        }
+        $parts = $repeat->$key;
+        if (!is_array($parts) || $parts === []) {
             return false;
         }
-        foreach ($repeat->parts as $part) {
+        foreach ($parts as $part) {
             if (!validAudioRepeatPart($part)) {
                 return false;
             }
         }
-        return true;
     }
-    return validAudioRepeatPart($repeat);
+    return property_exists($repeat, 'parts2') || property_exists($repeat, 'parts') || validAudioRepeatPart($repeat);
 }
 
 function validAudioRepeatPart($part): bool {

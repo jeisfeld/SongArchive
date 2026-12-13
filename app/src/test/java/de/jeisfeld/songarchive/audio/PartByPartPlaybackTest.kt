@@ -1,0 +1,83 @@
+package de.jeisfeld.songarchive.audio
+
+import de.jeisfeld.songarchive.audio.RecordingPart.Body
+import de.jeisfeld.songarchive.audio.RecordingPart.Overlap
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class PartByPartPlaybackTest {
+    private val sequence = requireNotNull(parseAudioRepeatSequence(
+        """{"repeat":{"parts2":[{"start":5,"end":10,"crossfade":1},{"start":15,"end":21,"crossfade":0.5}]}}"""
+    ))
+
+    @Test
+    fun infiniteRepeatStaysInThePartItIsPlaying() {
+        val plan = planPartByPartPlayback(Body(0), 16_000, sequence, sequence.crossfades(), repetitions = null)
+        assertEquals(Body(0, 20_750, repeatIndex = 1), plan.current)
+        assertEquals(
+            listOf(
+                Overlap(1, LoopCrossfade(15_000, 21_000, 250, 250), repeatPass = 1),
+                Body(15_250, 20_750, repeatIndex = 1, repeatPass = 1)
+            ),
+            plan.upcoming
+        )
+    }
+
+    @Test
+    fun finiteLimitBudgetsTheSameNumberOfExtraRepetitionsForEveryPart() {
+        assertNull(sequence.extraRepetitionsPerPart(null, 30_000))
+        assertEquals(0L, sequence.extraRepetitionsPerPart(40_999, 30_000))
+        assertEquals(1L, sequence.extraRepetitionsPerPart(41_000, 30_000))
+        assertEquals(2L, sequence.extraRepetitionsPerPart(55_000, 30_000))
+    }
+
+    @Test
+    fun finalTraversalPlaysThroughTheGapAndThenThroughTheEnding() {
+        val start = planPartByPartPlayback(Body(0), 0, sequence, emptyMap(), repetitions = 1)
+        assertEquals(Body(0, 10_000, repeatIndex = 0), start.current)
+        val throughGap = start.upcoming.single()
+        assertEquals(Body(5_000, 21_000, repeatIndex = 1), throughGap)
+
+        val second = planPartByPartPlayback(throughGap, 5_000, sequence, emptyMap(), repetitions = 1)
+        val throughEnding = second.upcoming.single()
+        assertEquals(Body(15_000, repeatIndex = 1, repeatPass = 1), throughEnding)
+
+        val ending = planPartByPartPlayback(throughEnding, 15_000, sequence, emptyMap(), repetitions = 1)
+        assertEquals(RepeatPlaybackPlan(throughEnding, emptyList()), ending)
+    }
+
+    @Test
+    fun theLastCrossfadeLeadsIntoAnUnclippedEnding() {
+        val fades = sequence.crossfades()
+        val overlap = Overlap(1, fades.getValue(1), repeatPass = 1)
+        val plan = planPartByPartPlayback(overlap, 21_000, sequence, fades, repetitions = 1)
+
+        assertEquals(listOf(Body(15_250, repeatIndex = 1, repeatPass = 1)), plan.upcoming)
+    }
+
+    @Test
+    fun parts2HasItsOwnBehaviorAndTakesPrecedenceOverTheLegacyFallback() {
+        val parsed = requireNotNull(parseAudioRepeatSequence(
+            """{"repeat":{"parts":[{"start":0,"end":1}],"parts2":[{"start":3,"end":10},{"start":1,"end":2}]}}"""
+        ))
+        assertEquals(true, parsed.repeatEachPart)
+        assertEquals(listOf(AudioRepeatSection(1000, 2000), AudioRepeatSection(3000, 10000)), parsed.parts)
+        assertEquals(11_000L, parsed.recordingSeekPosition(11_000))
+        assertNull(parseAudioRepeatSequence("""{"repeat":{"parts2":[]}}"""))
+    }
+
+    @Test
+    fun partsSharingAnEndStillReceiveTheirOwnRepetitions() {
+        val overlapping = AudioRepeatSequence(
+            listOf(AudioRepeatSection(1000, 5000), AudioRepeatSection(3000, 5000)), repeatEachPart = true
+        )
+        val initial = planPartByPartPlayback(Body(0), 0, overlapping, emptyMap(), repetitions = 1)
+        val firstFinalTraversal = initial.upcoming.single()
+        assertEquals(Body(1000, 5000, repeatIndex = 1), firstFinalTraversal)
+
+        val second = planPartByPartPlayback(firstFinalTraversal, 1000, overlapping, emptyMap(), repetitions = 1)
+        assertEquals(listOf(Body(3000, repeatIndex = 1, repeatPass = 1)), second.upcoming)
+    }
+
+}
