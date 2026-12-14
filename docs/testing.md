@@ -16,6 +16,22 @@ JVM tests cover the Nearby permission matrix and message formats, local chord UR
 
 The JVM HTML report is at `app/build/reports/tests/testDebugUnitTest/index.html`. Gradle writes instrumentation results under `app/build/outputs/androidTest-results/connected/` and the report under `app/build/reports/androidTests/connected/`.
 
+### Companion installation order
+
+On a clean emulator with both debug APKs and the instrumentation APK built, install the archive and its test APK first. The following test uses the real provider without contacting the archive server.
+
+```sh
+adb install app/build/outputs/apk/debug/app-debug.apk
+adb install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+test_class=de.jeisfeld.songarchive.sync.PrivateSongAccessTest
+runner=de.jeisfeld.songarchive.test/androidx.test.runner.AndroidJUnitRunner
+adb shell am instrument -w -e class "$test_class" -e pluginInstalled false "$runner"
+adb install songarchivexplugin/build/outputs/apk/debug/songarchivexplugin-debug.apk
+adb shell am instrument -w -e class "$test_class" -e pluginInstalled true "$runner"
+```
+
+Repeat on a clean emulator with the companion installed first and run the final check. The provider test skips when the expected installation state is unspecified. The separate `SongSynchronizationTest` simulates installation and removal during the same session using a local archive fixture.
+
 ## Android release
 
 Build the R8-optimized release bundle with `./gradlew :app:bundleRelease`. Keep the matching `app/build/outputs/mapping/release/mapping.txt` for crash reports. Use the release upload key to sign the bundle and test it on the Play internal track. On the optimized build, check archive sync, offline audio after an app update, Nearby sharing with an older build, and camera OCR with the configured service. Review the bundle’s DEX optimization metrics in Play Console before rollout.

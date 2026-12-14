@@ -58,7 +58,7 @@ class SongSynchronizationTest {
         database.songDao().insertSong(existingSong)
         val audioConfig = """{"repeat":{"start":2,"end":3}}"""
         val api = ArchiveApi(archive, audioConfig = audioConfig)
-        viewModel = SongViewModel(application, database, api, filesDir)
+        viewModel = SongViewModel(application, database, api, filesDir) { false }
 
         withTimeout(10_000) { viewModel.songs.first { it == listOf(existingSong) } }
         assertTrue(awaitResult(viewModel::checkForSongUpdates))
@@ -84,7 +84,7 @@ class SongSynchronizationTest {
         val images = File(filesDir, "chords").apply { mkdir() }
         File(images, "old.jpg").writeText("old image")
         val api = ArchiveApi(chordZip(), fallbacks = null)
-        viewModel = SongViewModel(application, database, api, filesDir)
+        viewModel = SongViewModel(application, database, api, filesDir) { false }
 
         assertFalse(awaitResult(viewModel::synchronizeDatabaseAndImages))
         assertEquals(0, api.fallbackDownloads)
@@ -104,7 +104,7 @@ class SongSynchronizationTest {
         val images = File(filesDir, "chords").apply { mkdir() }
         File(images, "new.jpg").writeText("installed image")
         val api = ArchiveApi(archive, textRevision = "current")
-        viewModel = SongViewModel(application, database, api, filesDir)
+        viewModel = SongViewModel(application, database, api, filesDir) { false }
 
         assertTrue(awaitResult(viewModel::checkForSongUpdates))
         assertTrue(awaitResult(viewModel::synchronizeDatabaseAndImages))
@@ -129,7 +129,7 @@ class SongSynchronizationTest {
         database.songDao().insertSong(existingSong)
         val images = File(filesDir, "chords").apply { mkdir() }
         File(images, "old.jpg").writeText("old image")
-        viewModel = SongViewModel(application, database, ArchiveApi("Server error".toByteArray()), filesDir)
+        viewModel = SongViewModel(application, database, ArchiveApi("Server error".toByteArray()), filesDir) { false }
 
         assertFalse(awaitResult(viewModel::synchronizeDatabaseAndImages))
 
@@ -146,7 +146,7 @@ class SongSynchronizationTest {
         File(images, "local.jpg").writeText("local")
         database.songDao().insertSong(existingSong.copy(id = "Y100", tabfilename = "local.jpg"))
         val api = ArchiveApi(chordZip(), fallbacks = ChordFallbacks("fallback-current", listOf("new.jpg")))
-        viewModel = SongViewModel(application, database, api, filesDir)
+        viewModel = SongViewModel(application, database, api, filesDir) { false }
 
         assertTrue(awaitResult(viewModel::checkForSongUpdates))
         assertTrue(awaitResult(viewModel::synchronizeDatabaseAndImages))
@@ -162,6 +162,31 @@ class SongSynchronizationTest {
         assertFalse(awaitResult(viewModel::synchronizeDatabaseAndImages))
         assertEquals(setOf("local.jpg", "new.jpg"), images.list()!!.toSet())
         assertEquals("fallback-current", database.appMetadataDao().get()?.chordFallbackRevision)
+    }
+
+    @Test
+    fun pluginInstalledAfterPublicSyncChangesScopeEvenWithIdenticalRevisions() = runBlocking {
+        val api = ArchiveApi(chordZip())
+        var installed = false
+        viewModel = SongViewModel(application, database, api, filesDir) { installed }
+
+        assertTrue(awaitResult(viewModel::synchronizeDatabaseAndImages))
+        assertEquals(null, api.downloadUser)
+        assertFalse(awaitResult(viewModel::checkForSongUpdates))
+
+        installed = true
+        assertTrue(awaitResult(viewModel::checkForSongUpdates))
+        assertEquals("private", api.checkUser)
+        assertTrue(awaitResult(viewModel::synchronizeDatabaseAndImages))
+        assertEquals("private", api.downloadUser)
+        assertFalse(awaitResult(viewModel::checkForSongUpdates))
+
+        installed = false
+        assertTrue(awaitResult(viewModel::checkForSongUpdates))
+        assertEquals(null, api.checkUser)
+        assertTrue(awaitResult(viewModel::synchronizeDatabaseAndImages))
+        assertEquals(null, api.downloadUser)
+        assertFalse(awaitResult(viewModel::checkForSongUpdates))
     }
 
     private suspend fun awaitResult(action: ((Boolean) -> Unit) -> Unit): Boolean =
@@ -206,6 +231,8 @@ class SongSynchronizationTest {
         private val audioConfig: String? = null
     ) : ApiService {
         private val audioRevision = "audio-current".takeIf { audioConfig != null }
+        var checkUser: String? = null
+        var downloadUser: String? = null
         var fallbackDownloads = 0
             private set
 
@@ -219,10 +246,10 @@ class SongSynchronizationTest {
             chord_fallbacks = fallbacks,
             tab_count = 1.takeIf { fallbacks != null },
             audio_config_revision = audioRevision
-        )
+        ).also { downloadUser = user }
 
         override suspend fun checkUpdate(user: String?) =
-            CheckUpdateResponse(1, textRevision, fallbacks?.revision, audio_config_revision = audioRevision)
+            CheckUpdateResponse(1, textRevision, fallbacks?.revision, audio_config_revision = audioRevision).also { checkUser = user }
 
         override suspend fun downloadChordFallbacks(user: String?, revision: String) =
             archive.toResponseBody().also {

@@ -54,10 +54,11 @@ internal fun CheckUpdateResponse.hasArchiveUpdate(
     numberOfTabs: Int,
     chordMarkupRevision: String?,
     chordFallbackRevision: String?,
-    audioConfigRevision: String? = null
+    audioConfigRevision: String? = null,
+    accessChanged: Boolean = false
 ): Boolean {
     val revision = requireNotNull(chord_fallback_revision) { "Missing chord fallback revision" }
-    return revision != chordFallbackRevision ||
+    return accessChanged || revision != chordFallbackRevision ||
         (audio_config_revision != null && audio_config_revision != audioConfigRevision) ||
         (chord_markup_revision != null && chord_markup_revision != chordMarkupRevision) ||
         (tab_count != null && tab_count != numberOfTabs)

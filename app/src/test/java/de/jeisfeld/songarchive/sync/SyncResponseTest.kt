@@ -61,6 +61,7 @@ class SyncResponseTest {
         assertTrue(response.hasArchiveUpdate(12, "text", "previous"))
         assertTrue(response.hasArchiveUpdate(10, "text", "images"))
         assertFalse(response.hasArchiveUpdate(12, "text", "images"))
+        assertTrue(response.hasArchiveUpdate(12, "text", "images", accessChanged = true))
     }
 
     @Test

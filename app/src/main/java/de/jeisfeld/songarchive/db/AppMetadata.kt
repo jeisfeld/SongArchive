@@ -12,5 +12,6 @@ data class AppMetadata(
     val defaultNetworkConnection: Int = 0,
     val chordMarkupRevision: String? = null,
     val chordFallbackRevision: String? = null,
-    val audioConfigRevision: String? = null
+    val audioConfigRevision: String? = null,
+    val privateCatalog: Boolean = false
 )

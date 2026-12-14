@@ -1,8 +1,6 @@
 package de.jeisfeld.songarchive.ui
 
 import android.content.Intent
-import android.content.IntentFilter
-import android.os.Build
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.Image
@@ -32,7 +30,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -49,7 +46,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import de.jeisfeld.songarchive.R
@@ -70,11 +67,6 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         viewModel = ViewModelProvider(this)[SongViewModel::class.java]
 
-        registerReceiver(
-            viewModel.pluginResponseReceiver, IntentFilter("de.jeisfeld.songarchive.ACTION_PLUGIN_RESPONSE"),
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) RECEIVER_EXPORTED else 0
-        )
-
         setAppScreenContent { MainScreen(viewModel) }
         @Suppress("DEPRECATION")
         val song: Song? = intent.getParcelableExtra("SONG")
@@ -88,13 +80,6 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
-
-        viewModel.sendPluginVerificationBroadcast(this)
-    }
-
-    override fun onDestroy() {
-        super.onDestroy()
-        unregisterReceiver(viewModel.pluginResponseReceiver)
     }
 }
 
@@ -125,33 +110,27 @@ fun MainScreen(viewModel: SongViewModel) {
         }
     }
 
-    // If DB is empty on startup, then synchronize data
-    LaunchedEffect(Unit) {
-        viewModel.isDatabaseEmpty { isEmpty ->
-            if (isEmpty) {
-                isSyncing = true
-                viewModel.synchronizeDatabaseAndImages {
-                    isSyncing = false
-                }
-            } else {
-                viewModel.checkForSongUpdates { needsUpdate ->
-                    if (needsUpdate) {
-                        showSyncDialog = true
+    LaunchedEffect(lifecycleOwner, viewModel) {
+        var previousAccess: Boolean? = null
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            viewModel.refreshSongs()
+            val privateAccess = viewModel.hasPrivateAccess()
+            if (previousAccess == privateAccess) return@repeatOnLifecycle
+            previousAccess = privateAccess
+            viewModel.isDatabaseEmpty { isEmpty ->
+                if (isEmpty) {
+                    isSyncing = true
+                    viewModel.synchronizeDatabaseAndImages {
+                        isSyncing = false
+                    }
+                } else {
+                    viewModel.checkForSongUpdates { needsUpdate ->
+                        if (needsUpdate) {
+                            showSyncDialog = true
+                        }
                     }
                 }
             }
-        }
-    }
-
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                viewModel.refreshSongs()
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
         }
     }
 

@@ -1,10 +1,6 @@
 package de.jeisfeld.songarchive.db
 
 import android.app.Application
-import android.content.BroadcastReceiver
-import android.content.ComponentName
-import android.content.Context
-import android.content.Intent
 import android.util.Log
 import android.widget.Toast
 import androidx.compose.runtime.mutableStateOf
@@ -42,7 +38,8 @@ class SongViewModel internal constructor(
     application: Application,
     private val database: AppDatabase,
     private val archiveApi: ApiService,
-    private val archiveFilesDir: File
+    private val archiveFilesDir: File,
+    private val verifyPlugin: () -> Boolean = { hasPrivateSongAccess(application) }
 ) : AndroidViewModel(application) {
     constructor(application: Application) : this(
         application, AppDatabase.getDatabase(application), RetrofitClient.api, application.filesDir
@@ -320,8 +317,8 @@ class SongViewModel internal constructor(
     }
 
     private suspend fun synchronizeArchive() {
-        // Synchronize private songs only in server mode
-        val queryUser = if (pluginVerified.value ?: false) "private" else null
+        val privateAccess = hasPrivateAccess()
+        val queryUser = if (privateAccess) "private" else null
 
         // Fetch all data in one API call
         val response = archiveApi.fetchAllData(user = queryUser)
@@ -390,6 +387,7 @@ class SongViewModel internal constructor(
                 val existing = metadataDao.get() ?: AppMetadata(numberOfTabs = 0)
                 metadataDao.insert(
                     existing.copy(
+                        privateCatalog = privateAccess,
                         numberOfTabs = response.tab_count ?: existing.numberOfTabs,
                         chordMarkupRevision = response.chord_markup_revision,
                         audioConfigRevision = response.audio_config_revision,
@@ -522,12 +520,13 @@ class SongViewModel internal constructor(
         viewModelScope.launch {
             val needsUpdate = try {
                 syncMutex.withLock {
-                    val queryUser = if (pluginVerified.value == true) "private" else null
+                    val privateAccess = hasPrivateAccess()
+                    val queryUser = if (privateAccess) "private" else null
                     val remote = archiveApi.checkUpdate(queryUser)
                     val local = metadataDao.get() ?: AppMetadata(numberOfTabs = 0)
                     remote.hasArchiveUpdate(
                         local.numberOfTabs, local.chordMarkupRevision, local.chordFallbackRevision,
-                        local.audioConfigRevision
+                        local.audioConfigRevision, accessChanged = privateAccess != local.privateCatalog
                     )
                 }
             } catch (e: CancellationException) {
@@ -540,31 +539,7 @@ class SongViewModel internal constructor(
         }
     }
 
-    val pluginVerified = MutableLiveData<Boolean>(false)
-
-    val pluginResponseReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) {
-            val token = intent.getStringExtra("verification_token")
-            if (token == "PLUGIN_VERIFIED_12345") {
-                pluginVerified.postValue(true)
-            }
-        }
-    }
-
-    fun sendPluginVerificationBroadcast(context: Context) {
-        val intent = Intent("de.jeisfeld.songarchivexplugin.ACTION_VERIFY")
-        intent.setComponent(
-            ComponentName(
-                "de.jeisfeld.songarchivexplugin",
-                "de.jeisfeld.songarchivexplugin.PluginReceiver"
-            )
-        )
-        context.sendBroadcast(intent)
-
-        // Secondary mechanism via content provider - seems to work better on OEM devices
-        if (hasPrivateSongAccess(context)) {
-            pluginVerified.postValue(true)
-        }
-
+    suspend fun hasPrivateAccess(): Boolean = withContext(Dispatchers.IO) {
+        verifyPlugin()
     }
 }
