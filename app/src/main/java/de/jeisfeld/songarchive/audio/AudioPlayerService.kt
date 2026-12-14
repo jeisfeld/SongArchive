@@ -252,7 +252,7 @@ class AudioPlayerService : MediaSessionService() {
             "CHANGESONG" -> switchRecording(playWhenReady = true)
             "PAUSE" -> setPlaybackRequested(false)
             "RESUME" -> setPlaybackRequested(true)
-            "SEEK" -> seekRecording(intent.getLongExtra("SEEK_POSITION", 0L))
+            "SEEK" -> seekRecording(intent.getLongExtra("SEEK_POSITION", 0L).coerceAtLeast(0))
             "STOP" -> stopPlayback()
         }
         return START_NOT_STICKY
@@ -422,29 +422,22 @@ class AudioPlayerService : MediaSessionService() {
     private fun seekRecording(positionMillis: Long) {
         val selection = PlaybackMode.loadSelection(this)
         val selectedSequence = repeatConfiguration?.sequenceFor(selection.repeatStyle)
-        if (selection.mode == PlaybackMode.REPEAT && selectedSequence != null) {
-            val replanParts = if (selectedSequence.repeatEachPart) repetitionLimitMillis == null
-                else selectedSequence.parts.size > 1
-            if (replanParts) {
-                seekRepeatParts(positionMillis, selection.repeatStyle, selectedSequence)
-                return
-            }
+        if (selection.mode == PlaybackMode.REPEAT && selectedSequence != null &&
+            (!selectedSequence.repeatEachPart || repetitionLimitMillis == null)
+        ) {
+            seekConfiguredRepeat(positionMillis, selection.repeatStyle, selectedSequence)
+            return
         }
 
         val sequence = repeatSequence.takeIf { sectionIsActive }
         when (val part = player.currentMediaItem.recordingPart()) {
             is RecordingPart.Body -> {
                 val end = part.endMillis
-                val position = if (sequence != null && part.repeatIndex == null) {
-                    sequence.recordingSeekPosition(positionMillis)
+                if (positionMillis >= part.startMillis && (end == null || positionMillis < end)) {
+                    player.seekTo(positionMillis - part.startMillis)
                 } else {
-                    positionMillis
-                }
-                if (position >= part.startMillis && (end == null || position < end)) {
-                    player.seekTo(position - part.startMillis)
-                } else {
-                    val repeatIndex = part.repeatIndex?.let { sequence?.repeatIndexAt(position, it) }
-                    setRecordingItems(position, repeatIndex = repeatIndex)
+                    val repeatIndex = part.repeatIndex?.let { sequence?.repeatIndexAt(positionMillis, it) }
+                    setRecordingItems(positionMillis, repeatIndex = repeatIndex)
                 }
             }
             is RecordingPart.Overlap -> {
@@ -455,20 +448,20 @@ class AudioPlayerService : MediaSessionService() {
         }
     }
 
-    private fun seekRepeatParts(positionMillis: Long, style: RepeatStyle, sequence: AudioRepeatSequence) {
+    private fun seekConfiguredRepeat(positionMillis: Long, style: RepeatStyle, sequence: AudioRepeatSequence) {
         val item = recordingItem ?: return
         val current = player.currentMediaItem.recordingPart()
         val changed = selectRepeatSequence(style)
         sectionIsActive = true
         val source = current.takeUnless { changed }
         val fades = availableFades(sequence)
-        val (position, plan) = if (sequence.repeatEachPart) {
-            RepeatSeekPlan(positionMillis, planIndefinitePartSeek(source, positionMillis, sequence, fades))
+        val plan = if (sequence.repeatEachPart) {
+            planIndefinitePartSeek(source, positionMillis, sequence, fades)
         } else {
             planOrderedPartSeek(source, positionMillis, sequence, fades)
         }
         val body = plan.current as RecordingPart.Body
-        val offset = position - body.startMillis
+        val offset = positionMillis - body.startMillis
         if (!changed && body == current) {
             player.seekTo(offset)
             applyRepeatPlan(item, body, plan)
@@ -616,10 +609,9 @@ class AudioPlayerService : MediaSessionService() {
         if (repeatSequence == null) {
             player.setMediaItem(item, position)
         } else {
-            val normalized = if (index == null) sequence?.recordingSeekPosition(position) ?: position else position
             val start = index?.let { sequence?.parts?.get(it)?.startMillis } ?: 0L
-            val plan = planRecording(RecordingPart.Body(start, repeatIndex = index), normalized, sequence)
-            setRecordingPlan(item, plan, normalized - start)
+            val plan = planRecording(RecordingPart.Body(start, repeatIndex = index), position, sequence)
+            setRecordingPlan(item, plan, position - start)
         }
         player.prepare()
         if (sequence != null) prepareCrossfades(item, sequence)

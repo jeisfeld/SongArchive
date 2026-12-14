@@ -84,15 +84,6 @@ class AudioRepeatSectionTest {
     }
 
     @Test
-    fun fullRecordingSeekKeepsIntroPositionsAndWrapsAtTheLoopEnd() {
-        val section = AudioRepeatSequence(listOf(AudioRepeatSection(34_567, 56_432)))
-        assertEquals(12_000L, section.recordingSeekPosition(12_000))
-        assertEquals(35_000L, section.recordingSeekPosition(35_000))
-        assertEquals(34_567L, section.recordingSeekPosition(56_432))
-        assertEquals(34_567L, section.recordingSeekPosition(60_000))
-    }
-
-    @Test
     fun seekingDuringTheCycleKeepsThePartIdentityWhenIntervalsOverlap() {
         val sequence = AudioRepeatSequence(listOf(AudioRepeatSection(5_000, 10_000), AudioRepeatSection(8_000, 12_000)))
         assertEquals(1, sequence.repeatIndexAt(9_000, preferredIndex = 1))

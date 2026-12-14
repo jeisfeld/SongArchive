@@ -113,7 +113,6 @@ class PartByPartPlaybackTest {
         assertEquals(AudioRepeatSequence(listOf(AudioRepeatSection(0, 1_000))), config.sequenceFor(RepeatStyle.REGULAR))
         assertEquals(true, parsed.repeatEachPart)
         assertEquals(listOf(AudioRepeatSection(1000, 2000), AudioRepeatSection(3000, 10000)), parsed.parts)
-        assertEquals(11_000L, parsed.recordingSeekPosition(11_000))
         assertNull(parseAudioRepeatConfiguration("""{"repeat":{"parts2":[]}}"""))
     }
 

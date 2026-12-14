@@ -55,9 +55,6 @@ internal data class AudioRepeatSequence(
         if (preferredIndex != null && parts[preferredIndex].containsPosition()) return preferredIndex
         return parts.indexOfFirst { it.containsPosition() }.takeIf { it >= 0 }
     }
-
-    fun recordingSeekPosition(positionMillis: Long): Long =
-        if (!repeatEachPart && positionMillis >= firstPassEndMillis) firstStartMillis else positionMillis.coerceAtLeast(0)
 }
 
 internal data class LoopCrossfade(

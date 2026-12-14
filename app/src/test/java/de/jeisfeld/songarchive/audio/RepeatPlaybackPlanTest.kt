@@ -79,10 +79,32 @@ class RepeatPlaybackPlanTest {
         val initial = Body(0, 20_000)
         val first = Body(5_000, 10_000, repeatIndex = 0)
 
-        assertEquals(RepeatSeekPlan(7_000, RepeatPlaybackPlan(initial, listOf(first))),
+        assertEquals(RepeatPlaybackPlan(initial, listOf(first)),
             planOrderedPartSeek(initial, 7_000, sequence, emptyMap()))
-        assertEquals(RepeatSeekPlan(5_000, RepeatPlaybackPlan(initial, listOf(first))),
-            planOrderedPartSeek(initial, 21_000, sequence, emptyMap()))
+    }
+
+    @Test
+    fun seekingToOrPastTheRepeatEndPlaysTheEndingBeforeReturningToTheLoop() {
+        val directEntry = loop.copy(startMillis = 48_300)
+        val ending = RepeatPlaybackPlan(Body(0), listOf(directEntry))
+
+        assertEquals(ending, planOrderedPartSeek(firstPass, 72_400, section, fades))
+        assertEquals(ending, planOrderedPartSeek(loop, 80_000, section, fades))
+    }
+
+    @Test
+    fun seekingPastAllOrderedPartsPlaysTheEndingThenRestartsTheCycle() {
+        val sequence = AudioRepeatSequence(listOf(AudioRepeatSection(5_000, 10_000), AudioRepeatSection(15_000, 20_000)))
+        val first = Body(5_000, 10_000, repeatIndex = 0)
+        val second = Body(15_000, 20_000, repeatIndex = 1)
+        val ending = RepeatPlaybackPlan(Body(0), listOf(first))
+
+        assertEquals(ending, planOrderedPartSeek(Body(0, 20_000), 22_000, sequence, emptyMap()))
+        assertEquals(ending, planOrderedPartSeek(second, 22_000, sequence, emptyMap()))
+        assertEquals(
+            RepeatPlaybackPlan(Body(0, 20_000), listOf(first)),
+            planOrderedPartSeek(ending.current, 18_000, sequence, emptyMap())
+        )
     }
 
     @Test
@@ -92,9 +114,9 @@ class RepeatPlaybackPlanTest {
         val first = Body(15_000, 25_000, repeatIndex = 0)
         val second = Body(5_000, 20_000, repeatIndex = 1)
 
-        assertEquals(RepeatSeekPlan(22_000, RepeatPlaybackPlan(first, listOf(second))),
+        assertEquals(RepeatPlaybackPlan(first, listOf(second)),
             planOrderedPartSeek(existing, 22_000, sequence, emptyMap()))
-        assertEquals(RepeatSeekPlan(17_000, RepeatPlaybackPlan(second, listOf(first))),
+        assertEquals(RepeatPlaybackPlan(second, listOf(first)),
             planOrderedPartSeek(existing, 17_000, sequence, emptyMap()))
     }
 
@@ -106,7 +128,7 @@ class RepeatPlaybackPlanTest {
         val first = Body(15_500, 19_750, repeatIndex = 0)
         val second = Body(5_000, 9_500, repeatIndex = 1)
 
-        assertEquals(RepeatSeekPlan(19_900, RepeatPlaybackPlan(Body(15_000, 20_000, repeatIndex = 0), listOf(second))),
+        assertEquals(RepeatPlaybackPlan(Body(15_000, 20_000, repeatIndex = 0), listOf(second)),
             planOrderedPartSeek(first, 19_900, sequence, sequence.crossfades()))
     }
 

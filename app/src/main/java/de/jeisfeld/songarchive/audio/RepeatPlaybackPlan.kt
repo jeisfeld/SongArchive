@@ -20,8 +20,6 @@ internal data class RepeatPlaybackPlan(
     val upcoming: List<RecordingPart>
 )
 
-internal data class RepeatSeekPlan(val positionMillis: Long, val playback: RepeatPlaybackPlan)
-
 internal fun RecordingPart?.repeatIndexForSeek(): Int? = when (this) {
     is RecordingPart.Body -> repeatIndex
     is RecordingPart.Overlap -> incomingIndex
@@ -41,13 +39,12 @@ internal fun planOrderedPartSeek(
     positionMillis: Long,
     sequence: AudioRepeatSequence,
     fades: Map<Int, LoopCrossfade>
-): RepeatSeekPlan {
-    // During the initial pass, a seek still plays through to the last listed part's end.
+): RepeatPlaybackPlan {
+    // Keep the initial pass through the last listed part unless the seek passes that boundary.
     val index = current.repeatIndexForSeek()?.let { sequence.repeatIndexAt(positionMillis, it) }
-    val position = if (index == null) sequence.recordingSeekPosition(positionMillis) else positionMillis
     val start = index?.let { sequence.parts[it].startMillis } ?: 0L
-    val body = current.bodyForSeek(position, index, start)
-    return RepeatSeekPlan(position, planRepeatPlayback(body, position, sequence, fades))
+    val body = current.bodyForSeek(positionMillis, index, start)
+    return planRepeatPlayback(body, positionMillis, sequence, fades)
 }
 
 internal fun planRepeatPlayback(
@@ -86,6 +83,6 @@ internal fun planRepeatPlayback(
         return RepeatPlaybackPlan(body.copy(endMillis = cut), upcoming)
     }
 
-    // Repeat was enabled after the cut. Let the current pass finish, then enter the loop.
+    // Playback is past the cut. Let the current pass finish, then enter the loop.
     return RepeatPlaybackPlan(body, listOf(nextBody))
 }
