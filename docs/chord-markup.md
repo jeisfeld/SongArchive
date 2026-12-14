@@ -126,15 +126,14 @@ sheet has keyboard focus.
 
 Phone-sized views use smaller side and bottom margins to give the sheet more
 room. Wide sheets use landscape. Browsers and Android windows that stay in portrait
-rotate the sheet within the viewer. Android fits the initial view to the
-available width inside the safe area and keeps very wide sheets readable at a
-minimum text size. Taller sheets start at the top and can be panned vertically.
+rotate the sheet within the viewer. Android scales the full sheet to fit the
+width and height of the area inside the display cutout and viewer margins.
 Trailing spaces in chord and lyric rows do not count toward the fitted width.
 The viewer controls avoid display cutouts. Zooming and panning can use the full screen.
 When a wide sheet has spare height, the viewer uses some of it between a lyric
 line and the next chord line.
-Long or dense sheets can scroll at the fitted size, with the chord and lyric
-rows moving together.
+Zoom in on long or dense sheets and pan to read them. Chord and lyric rows move
+together.
 
 For command-line imports, `tools/chant-variants.json` maps repeated Word headings
 to database IDs in **document order**. This order differs from the filename order

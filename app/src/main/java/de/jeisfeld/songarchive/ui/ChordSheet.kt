@@ -383,8 +383,13 @@ internal fun measureChordSheetWidth(sheet: ChordSheet, measurer: TextMeasurer, d
     }
 
 internal data class ChordSheetWidthFit(val width: Int, val fontScale: Float, val layerScale: Float) {
-    fun fittedSize(size: IntSize): IntSize =
-        IntSize((size.width * layerScale).roundToInt(), (size.height * layerScale).roundToInt())
+    fun scaleToHeight(pageHeight: Int, availableHeight: Int): Float =
+        minOf(layerScale, availableHeight.coerceAtLeast(1).toFloat() / pageHeight.coerceAtLeast(1))
+
+    fun fittedSize(size: IntSize, availableHeight: Int): IntSize {
+        val scale = scaleToHeight(size.height, availableHeight)
+        return IntSize((size.width * scale).roundToInt(), (size.height * scale).roundToInt())
+    }
 }
 
 internal fun fitChordSheetWidth(
@@ -393,10 +398,11 @@ internal fun fitChordSheetWidth(
     minimumScale: Float,
     measureWidth: (Float) -> Int
 ): ChordSheetWidthFit {
-    val fontScale = (availableWidth.toFloat() / naturalWidth).coerceAtLeast(minimumScale)
+    val widthLimit = availableWidth.coerceAtLeast(1).toFloat()
+    val fontScale = (widthLimit / naturalWidth).coerceAtLeast(minimumScale)
     val width = measureWidth(fontScale)
     // Correct glyph rounding uniformly so chord and lyric columns keep the same alignment.
-    val layerScale = (availableWidth.toFloat() / width).coerceAtLeast(minimumScale / fontScale)
+    val layerScale = widthLimit / width
     return ChordSheetWidthFit(width, fontScale, layerScale)
 }
 
@@ -410,6 +416,13 @@ private fun PannableChordSheet(
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
     val width = with(LocalDensity.current) { widthFit.width.toDp() }
     val landscapeHeight = if (landscape) (fittedArea.height / widthFit.layerScale).roundToInt() else 0
+    fun fittedPageSize() = widthFit.fittedSize(pageSize, fittedArea.height)
+    fun updateTransform(viewport: IntSize, centroid: Offset, pan: Offset, zoom: Float) {
+        val heightScale = widthFit.scaleToHeight(pageSize.height, fittedArea.height)
+        // Keep the zoom range relative to the width fit even when height shrinks the opening view.
+        val maxScale = 10f * (widthFit.layerScale / heightScale)
+        transform = transform.update(fittedPageSize(), viewport, centroid, pan, zoom, fittedArea, maxScale)
+    }
 
     Layout(
         content = {
@@ -424,13 +437,13 @@ private fun PannableChordSheet(
             .onSizeChanged { viewportSize = it }
             .pointerInput(sheet, fittedArea, widthFit) {
                 detectTransformGestures { centroid, pan, zoom, _ ->
-                    transform = transform.update(widthFit.fittedSize(pageSize), size, centroid, pan, zoom, fittedArea)
+                    updateTransform(size, centroid, pan, zoom)
                 }
             }
             .semantics {
-                val scrollWidth = { (widthFit.fittedSize(pageSize).width * transform.scale - fittedArea.width).coerceAtLeast(0f) }
-                val scrollHeight = { (widthFit.fittedSize(pageSize).height * transform.scale - fittedArea.height).coerceAtLeast(0f) }
-                val origin = { transform.origin(widthFit.fittedSize(pageSize), viewportSize, fittedArea) }
+                val scrollWidth = { (fittedPageSize().width * transform.scale - fittedArea.width).coerceAtLeast(0f) }
+                val scrollHeight = { (fittedPageSize().height * transform.scale - fittedArea.height).coerceAtLeast(0f) }
+                val origin = { transform.origin(fittedPageSize(), viewportSize, fittedArea) }
                 horizontalScrollAxisRange = ScrollAxisRange(
                     value = { (fittedArea.left - origin().x).coerceIn(0f, scrollWidth()) },
                     maxValue = scrollWidth
@@ -441,19 +454,20 @@ private fun PannableChordSheet(
                 )
                 scrollBy { x, y ->
                     val previous = origin()
-                    transform = transform.update(widthFit.fittedSize(pageSize), viewportSize, Offset.Zero, Offset(-x, -y), 1f, fittedArea)
+                    updateTransform(viewportSize, Offset.Zero, Offset(-x, -y), 1f)
                     origin() != previous
                 }
             }
     ) { measurables, constraints ->
         val viewport = IntSize(constraints.maxWidth, constraints.maxHeight)
         val page = measurables.single().measure(Constraints.fixedWidth(width.roundToPx()))
-        val fittedSize = widthFit.fittedSize(IntSize(page.width, page.height))
+        val fittedSize = widthFit.fittedSize(IntSize(page.width, page.height), fittedArea.height)
+        val fittedScale = widthFit.scaleToHeight(page.height, fittedArea.height)
         layout(viewport.width, viewport.height) {
             page.placeWithLayer(0, 0) {
                 val origin = transform.origin(fittedSize, viewport, fittedArea)
                 transformOrigin = TransformOrigin(0f, 0f)
-                scaleX = transform.scale * widthFit.layerScale
+                scaleX = transform.scale * fittedScale
                 scaleY = scaleX
                 translationX = origin.x
                 translationY = origin.y
@@ -472,9 +486,10 @@ internal data class ChordSheetTransform(val scale: Float = 1f, private val offse
 
     fun update(
         page: IntSize, viewport: IntSize, centroid: Offset, pan: Offset, zoom: Float,
-        fittedArea: IntRect = viewport.fullArea()
+        fittedArea: IntRect = viewport.fullArea(),
+        maxScale: Float = 10f
     ): ChordSheetTransform {
-        val nextScale = (scale * zoom).coerceIn(0.5f, 10f)
+        val nextScale = (scale * zoom).coerceIn(0.5f, maxScale)
         val nextOrigin = centroid + pan + (origin(page, viewport, fittedArea) - centroid) * (nextScale / scale)
         return ChordSheetTransform(nextScale, nextOrigin)
     }

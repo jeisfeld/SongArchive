@@ -2,7 +2,6 @@ package de.jeisfeld.songarchive.ui
 
 import android.content.Intent
 import android.view.KeyEvent
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
@@ -13,7 +12,6 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.room.withTransaction
 import androidx.test.core.app.ActivityScenario
@@ -50,7 +48,7 @@ class ChordsViewerTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
 
     @Test
-    fun tallChordSheetUsesTheAvailableWidthAndCanScrollToTheLastRow() {
+    fun tallChordSheetShowsTheFirstAndLastRowsAtItsInitialScale() {
         val chords = "Am        Dm        F     G"
         val lyrics = (1..48).joinToString(",") {
             """{"kind":"lyrics","runs":[{"text":"Verse $it"}]}"""
@@ -64,14 +62,10 @@ class ChordsViewerTest {
 
         ActivityScenario.launch<ChordsViewerActivity>(intent).use {
             val sheet = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
-            val opening = compose.onNodeWithText(chords).assertIsDisplayed().fetchSemanticsNode()
-            val viewport = sheet.fetchSemanticsNode()
-            assertTrue(opening.boundsInRoot.width >= viewport.boundsInRoot.width * 0.85f)
-
-            val maxScroll = viewport.config[SemanticsProperties.VerticalScrollAxisRange].maxValue()
-            assertTrue(maxScroll > 0f)
-            sheet.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, maxScroll) }
+            compose.onNodeWithText(chords).assertIsDisplayed()
             compose.onNodeWithText("Verse 48").assertIsDisplayed()
+            val maxScroll = sheet.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].maxValue()
+            assertTrue(maxScroll == 0f)
         }
     }
 

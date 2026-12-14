@@ -61,19 +61,18 @@ class ChordSheetFitTest {
     }
 
     @Test
-    fun landscapeSheetUsesTheAvailableWidthAndCanPanToLowerRows() {
+    fun landscapeSheetFitsItsFullHeightAndCanZoomPastTheFittedArea() {
         val viewport = chordSheetViewport(IntSize(400, 200), IntSize(1000, 390))
         val fittedArea = IntRect(16, 48, 984, 378)
         val fit = fitChordSheetWidth(400, fittedArea.width, 0.8f) { (it * 400).roundToInt() }
-        val page = fit.fittedSize(IntSize(fit.width, (200 * fit.fontScale).roundToInt()))
+        val page = fit.fittedSize(IntSize(fit.width, (200 * fit.fontScale).roundToInt()), fittedArea.height)
 
         assertTrue(viewport.landscape)
         assertFalse(viewport.sideways)
-        assertEquals(fittedArea.width, page.width)
-        assertTrue(page.height > fittedArea.height)
+        assertEquals(IntSize(660, fittedArea.height), page)
         assertEquals(Offset(16f, 48f), ChordSheetTransform().origin(page, viewport.size, fittedArea))
-        val scrolled = ChordSheetTransform().update(page, viewport.size, Offset.Zero, Offset(0f, -154f), 1f, fittedArea)
-        assertEquals(fittedArea.bottom.toFloat(), scrolled.origin(page, viewport.size, fittedArea).y + page.height, 0.001f)
+        val zoomed = ChordSheetTransform().update(page, viewport.size, Offset(100f, 100f), Offset.Zero, 2f, fittedArea)
+        assertEquals(Offset(-68f, -4f), zoomed.origin(page, viewport.size, fittedArea))
     }
 
     @Test
@@ -94,16 +93,16 @@ class ChordSheetFitTest {
             val fit = fitChordSheetWidth(400, 400, 0.8f) { measuredWidth }
 
             assertEquals(400f / measuredWidth, fit.layerScale, 0.001f)
-            assertEquals(IntSize(400, 800), fit.fittedSize(IntSize(measuredWidth, measuredWidth * 2)))
+            assertEquals(IntSize(400, 800), fit.fittedSize(IntSize(measuredWidth, measuredWidth * 2), 1_000))
         }
     }
 
     @Test
-    fun oversizedRowsStayReadableAndCanPanSideways() {
+    fun veryWideRowsFitWithoutReducingTheMeasuredFontSizeBelowItsFloor() {
         val fit = fitChordSheetWidth(800, 400, 0.8f) { (it * 800).roundToInt() }
 
-        assertEquals(0.8f, fit.fontScale * fit.layerScale, 0.001f)
-        assertEquals(640, fit.fittedSize(IntSize(fit.width, 200)).width)
+        assertEquals(0.8f, fit.fontScale, 0.001f)
+        assertEquals(IntSize(400, 125), fit.fittedSize(IntSize(fit.width, 200), 500))
     }
 
     @Test
