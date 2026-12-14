@@ -55,6 +55,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.nio.file.Files
+import kotlin.time.Duration.Companion.seconds
 
 @OptIn(UnstableApi::class)
 class AudioPlayerService : MediaSessionService() {
@@ -113,6 +114,8 @@ class AudioPlayerService : MediaSessionService() {
             .setAudioAttributes(AudioAttributes.DEFAULT, false)
             .setHandleAudioBecomingNoisy(true)
             .build()
+        // Give the queued overlap and the incoming clip time to buffer before the loop cut.
+        player.setPreloadConfiguration(ExoPlayer.PreloadConfiguration(5.seconds.inWholeMicroseconds))
         notificationPlayer = NotificationPlayer(player)
         session = MediaSession.Builder(this, notificationPlayer)
             .setCallback(object : MediaSession.Callback {
@@ -627,9 +630,9 @@ class AudioPlayerService : MediaSessionService() {
     private fun planRecording(
         part: RecordingPart,
         position: Long,
-        sequence: AudioRepeatSequence?
+        sequence: AudioRepeatSequence?,
+        fades: Map<Int, LoopCrossfade> = availableFades(sequence)
     ): RepeatPlaybackPlan {
-        val fades = availableFades(sequence)
         if (sequence?.repeatEachPart != true) return planRepeatPlayback(part, position, sequence, fades)
 
         val repetitions = sequence.extraRepetitionsPerPart(repetitionLimitMillis, recordingDurationUs / 1000)
@@ -641,14 +644,30 @@ class AudioPlayerService : MediaSessionService() {
         val uri = item.localConfiguration?.uri ?: return
         crossfadeAttempted = true
         crossfadePreparation = playbackScope.launch {
-            for ((index, fade) in sequence.crossfades()) {
-                if (fade in crossfadeAudio) continue
+            val fades = sequence.crossfades()
+            val pending = fades.filterValues { it !in crossfadeAudio }.toMutableMap()
+            while (pending.isNotEmpty()) {
+                // A seek can make a later part's overlap the one needed first.
+                val playing = player.currentMediaItem
+                val part = playing.recordingPart()
+                val nextOverlap = part?.takeIf { (it.repeatIndexForSeek() ?: 0) in sequence.parts.indices }?.let {
+                    val position = playing.recordingPosition(player.currentPosition)
+                    planRecording(it, position, sequence, fades).upcoming
+                        .filterIsInstance<RecordingPart.Overlap>().firstOrNull()
+                }
+                val index = nextOverlap?.incomingIndex?.takeIf { it in pending } ?: pending.keys.first()
+                val fade = pending.getValue(index)
+                pending.remove(index)
                 val overlap = try {
-                    withTimeoutOrNull(15_000) {
+                    val prepared = withTimeoutOrNull(15_000) {
                         withContext(Dispatchers.IO) {
                             prepareLoopCrossfade(applicationContext, uri, fade, crossfadeDirectory.value)
                         }
                     }
+                    if (prepared == null) {
+                        Log.w("AudioPlayerService", "Timed out preparing crossfade into part ${index + 1}")
+                    }
+                    prepared
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Exception) {

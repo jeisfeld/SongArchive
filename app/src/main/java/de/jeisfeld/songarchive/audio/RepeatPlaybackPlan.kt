@@ -74,7 +74,7 @@ internal fun planRepeatPlayback(
 
     val nextIndex = sequence.nextIndex(body.repeatIndex)
     val partEnd = body.repeatIndex?.let { sequence.parts[it].endMillis } ?: sequence.firstPassEndMillis
-    val fade = fades[nextIndex]?.takeIf { positionMillis < it.outgoingStartMillis }
+    val fade = fades[nextIndex]?.takeIf { it.canPlayAt(positionMillis, currentEnd) }
     val cut = fade?.outgoingStartMillis ?: partEnd
     val nextPart = sequence.parts[nextIndex]
     val nextEnd = fades[sequence.nextIndex(nextIndex)]?.outgoingStartMillis ?: nextPart.endMillis
@@ -84,7 +84,7 @@ internal fun planRepeatPlayback(
     if (currentEnd != null && currentEnd < cut) {
         return RepeatPlaybackPlan(body, listOf(body.copy(startMillis = currentEnd, endMillis = cut)) + upcoming)
     }
-    if (positionMillis < cut) {
+    if (fade != null || positionMillis < cut) {
         return RepeatPlaybackPlan(body.copy(endMillis = cut), upcoming)
     }
 

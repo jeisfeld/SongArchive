@@ -68,6 +68,11 @@ internal data class LoopCrossfade(
     val outgoingStartMillis: Long get() = endMillis - beforeMillis
     val loopBodyStartMillis: Long get() = startMillis + afterMillis
 
+    // A clip that already ends at the overlap can hand off at that exact position.
+    fun canPlayAt(positionMillis: Long, clipEndMillis: Long?): Boolean =
+        positionMillis < outgoingStartMillis ||
+            (positionMillis == outgoingStartMillis && clipEndMillis == outgoingStartMillis)
+
     fun recordingPosition(linearPosition: Long): Long =
         if (linearPosition < endMillis) linearPosition else startMillis + (linearPosition - endMillis)
 }

@@ -25,6 +25,23 @@ class PartByPartPlaybackTest {
     }
 
     @Test
+    fun replanningAtTheClippedBoundaryKeepsTheIndividualCrossfade() {
+        val fades = sequence.crossfades()
+        val fade = fades.getValue(1)
+        val body = Body(15_000, fade.outgoingStartMillis, repeatIndex = 1)
+
+        val plan = planPartByPartPlayback(body, fade.outgoingStartMillis, sequence, fades, repetitions = null)
+
+        assertEquals(
+            RepeatPlaybackPlan(
+                body,
+                listOf(Overlap(1, fade, repeatPass = 1), Body(15_250, 20_750, repeatIndex = 1, repeatPass = 1))
+            ),
+            plan
+        )
+    }
+
+    @Test
     fun seekingWithinTheCurrentClipCanSelectADifferentPart() {
         val overlapping = AudioRepeatSequence(
             listOf(AudioRepeatSection(10_000, 20_000), AudioRepeatSection(5_000, 30_000)),

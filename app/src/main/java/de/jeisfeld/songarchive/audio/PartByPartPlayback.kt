@@ -51,7 +51,7 @@ internal fun planPartByPartPlayback(
 
     val body = current as Body
     val plan = sequence.partPassAt(positionMillis, body.repeatIndex, body.repeatPass, repetitions)
-    val fade = plan?.let { sequence.fadeForPass(it, positionMillis, fades) }
+    val fade = plan?.let { sequence.fadeForPass(it, positionMillis, fades, body.endMillis) }
     val end = plan?.let { fade?.outgoingStartMillis ?: sequence.parts[it.index].endMillis }
     val adjusted = body.copy(
         endMillis = end,
@@ -86,13 +86,14 @@ private data class PartPass(val index: Int, val number: Long)
 private fun AudioRepeatSequence.fadeForPass(
     pass: PartPass,
     positionMillis: Long,
-    fades: Map<Int, LoopCrossfade>
+    fades: Map<Int, LoopCrossfade>,
+    clipEndMillis: Long? = null
 ): LoopCrossfade? {
     val fade = fades[pass.index] ?: return null
     val previousEnd = parts.getOrNull(pass.index - 1)?.endMillis
     // On the first traversal of an overlapping part, let the previous part finish.
     if (pass.number == 0L && previousEnd != null && fade.outgoingStartMillis < previousEnd) return null
-    return fade.takeIf { positionMillis < it.outgoingStartMillis }
+    return fade.takeIf { it.canPlayAt(positionMillis, clipEndMillis) }
 }
 
 private fun AudioRepeatSequence.partPassAt(

@@ -21,6 +21,17 @@ class RepeatPlaybackPlanTest {
     }
 
     @Test
+    fun replanningAtTheClippedBoundaryKeepsTheQueuedCrossfade() {
+        val plan = planRepeatPlayback(firstPass, fade.outgoingStartMillis, section, fades)
+
+        assertEquals(RepeatPlaybackPlan(firstPass, listOf(Overlap(0, fade), loop)), plan)
+        assertEquals(
+            listOf(loop.copy(startMillis = section.firstStartMillis)),
+            planOrderedPartSeek(firstPass, fade.outgoingStartMillis, section, fades).upcoming
+        )
+    }
+
+    @Test
     fun aLateModeChangeKeepsPlayingWithoutJumpingBack() {
         val directEntry = loop.copy(startMillis = 48_300)
         assertEquals(
