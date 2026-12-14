@@ -70,11 +70,14 @@ class PartByPartPlaybackTest {
     }
 
     @Test
-    fun finiteLimitBudgetsTheSameNumberOfExtraRepetitionsForEveryPart() {
+    fun finiteLimitRoundsUpToTheFewestEqualRepetitionsThatReachTheTarget() {
         assertNull(sequence.extraRepetitionsPerPart(null, 30_000))
-        assertEquals(0L, sequence.extraRepetitionsPerPart(40_999, 30_000))
+        assertEquals(0L, sequence.extraRepetitionsPerPart(30_000, 30_000))
+        assertEquals(1L, sequence.extraRepetitionsPerPart(30_001, 30_000))
         assertEquals(1L, sequence.extraRepetitionsPerPart(41_000, 30_000))
-        assertEquals(2L, sequence.extraRepetitionsPerPart(55_000, 30_000))
+        assertEquals(2L, sequence.extraRepetitionsPerPart(41_001, 30_000))
+        assertEquals(2L, sequence.extraRepetitionsPerPart(52_000, 30_000))
+        assertEquals(3L, sequence.extraRepetitionsPerPart(55_000, 30_000))
     }
 
     @Test

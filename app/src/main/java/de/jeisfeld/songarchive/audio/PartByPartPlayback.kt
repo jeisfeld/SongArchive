@@ -7,15 +7,17 @@ internal fun AudioRepeatSequence.extraRepetitionsPerPart(limitMillis: Long?, rec
     if (limitMillis == null) return null
     if (recordingDurationMillis <= 0 || limitMillis <= recordingDurationMillis) return 0
 
-    // Reserve a complete pass, including the gaps and ending, before budgeting extra traversals.
+    // Reserve a complete pass, including the gaps and ending, then round up to a full round.
+    // Each centered crossfade replaces the pre-end and post-start audio it overlaps,
+    // so a repeat adds exactly the part's length with or without a crossfade.
     val extraMillis = limitMillis - recordingDurationMillis
     var roundMillis = 0L
     for (part in parts) {
         val duration = (part.endMillis.coerceAtMost(recordingDurationMillis) - part.startMillis).coerceAtLeast(0)
-        if (duration > extraMillis - roundMillis) return 0
+        if (duration >= extraMillis - roundMillis) return 1
         roundMillis += duration
     }
-    return if (roundMillis == 0L) 0 else extraMillis / roundMillis
+    return if (roundMillis == 0L) 0 else 1 + (extraMillis - 1) / roundMillis
 }
 
 internal fun planIndefinitePartSeek(
