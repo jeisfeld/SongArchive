@@ -108,6 +108,31 @@ class RepeatPlaybackPlanTest {
     }
 
     @Test
+    fun seekingPastTheInitialBoundaryCanEnterAnEarlierListedPart() {
+        val sequence = AudioRepeatSequence(
+            listOf(AudioRepeatSection(119_000, 239_000, 1_000), AudioRepeatSection(212_000, 217_000, 1_000))
+        )
+        val fades = sequence.crossfades()
+        val initial = Body(0, 216_500)
+        val intoSecond = Overlap(1, fades.getValue(1))
+        val second = Body(212_500, 216_500, repeatIndex = 1)
+        val intoFirst = Overlap(0, fades.getValue(0))
+        val first = Body(119_500, 238_500, repeatIndex = 0)
+
+        assertEquals(
+            RepeatPlaybackPlan(Body(119_000, 238_500, repeatIndex = 0), listOf(intoSecond, second)),
+            planOrderedPartSeek(initial, 238_000, sequence, fades)
+        )
+        assertEquals(
+            RepeatPlaybackPlan(Body(119_000, 239_000, repeatIndex = 0), listOf(second.copy(startMillis = 212_000))),
+            planOrderedPartSeek(initial, 238_750, sequence, fades)
+        )
+        assertEquals(RepeatPlaybackPlan(second, listOf(intoFirst, first)),
+            planRepeatPlayback(second, 212_500, sequence, fades))
+        assertEquals(Body(0), planOrderedPartSeek(initial, 240_000, sequence, fades).current)
+    }
+
+    @Test
     fun seekingDuringTheCycleSelectsThePartEvenInsideAnExistingClip() {
         val sequence = AudioRepeatSequence(listOf(AudioRepeatSection(15_000, 25_000), AudioRepeatSection(5_000, 20_000)))
         val existing = Body(5_000, 25_000, repeatIndex = 1)

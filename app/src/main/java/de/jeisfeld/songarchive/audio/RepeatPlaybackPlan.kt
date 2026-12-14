@@ -40,8 +40,13 @@ internal fun planOrderedPartSeek(
     sequence: AudioRepeatSequence,
     fades: Map<Int, LoopCrossfade>
 ): RepeatPlaybackPlan {
-    // Keep the initial pass through the last listed part unless the seek passes that boundary.
-    val index = current.repeatIndexForSeek()?.let { sequence.repeatIndexAt(positionMillis, it) }
+    val preferredIndex = current.repeatIndexForSeek()
+    // A seek past the initial boundary can still land in an earlier listed part.
+    val index = if (preferredIndex != null || positionMillis >= sequence.firstPassEndMillis) {
+        sequence.repeatIndexAt(positionMillis, preferredIndex)
+    } else {
+        null
+    }
     val start = index?.let { sequence.parts[it].startMillis } ?: 0L
     val body = current.bodyForSeek(positionMillis, index, start)
     return planRepeatPlayback(body, positionMillis, sequence, fades)
