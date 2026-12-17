@@ -522,7 +522,7 @@ class AudioPlayerService : MediaSessionService() {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
             }, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         ))
-        repeatConfiguration = parseAudioRepeatConfiguration(selectedSong.audioConfig)
+        repeatConfiguration = selectedSong.audioRepeatConfiguration(recording.index)
         repeatSequence = repeatConfiguration?.sequenceFor(PlaybackMode.loadSelection(this).repeatStyle)
         recordingDurationUs = C.TIME_UNSET
         recordingItem = MediaItem.Builder()

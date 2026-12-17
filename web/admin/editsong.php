@@ -1789,9 +1789,14 @@ h1 {
 				<textarea id="audio-config" name="audio_config" rows="1" spellcheck="false"><?php echo escapeHtml($songData['audio_config'] ?? ''); ?></textarea>
 				<div id="audio-config-templates" hidden>
 					<p class="form-note" id="audio-config-status" role="status" hidden></p>
-					<button type="button" class="link-meanings-btn" data-repeat-insert="loop">Insert loop</button>
-					<button type="button" class="link-meanings-btn" data-repeat-insert="parts">Insert parts</button>
-					<button type="button" class="link-meanings-btn" data-repeat-insert="parts2">Insert parts2</button>
+					<button type="button" class="link-meanings-btn" data-repeat-key="repeat" data-repeat-kind="loop">Insert loop</button>
+					<button type="button" class="link-meanings-btn" data-repeat-key="repeat" data-repeat-kind="parts">Insert parts</button>
+					<button type="button" class="link-meanings-btn" data-repeat-key="repeat" data-repeat-kind="parts2">Insert parts2</button>
+					<div id="audio-config-alternate-templates" hidden>
+						<button type="button" class="link-meanings-btn" data-repeat-key="repeat2" data-repeat-kind="loop">Insert loop for MP3 2</button>
+						<button type="button" class="link-meanings-btn" data-repeat-key="repeat2" data-repeat-kind="parts">Insert parts for MP3 2</button>
+						<button type="button" class="link-meanings-btn" data-repeat-key="repeat2" data-repeat-kind="parts2">Insert parts2 for MP3 2</button>
+					</div>
 				</div>
 			</div>
 
@@ -3413,7 +3418,7 @@ h1 {
 
     <?php if ($songData): ?>
         <script src="/js/edit-chord-sheet.js" async></script>
-        <script src="../js/edit-audio-config.js" defer></script>
+        <script src="../js/edit-audio-config.js?v=<?php echo hash_file('sha256', __DIR__ . '/../js/edit-audio-config.js'); ?>" defer></script>
     <?php endif; ?>
     <?php if ($updateSuccess): ?>
         <script>

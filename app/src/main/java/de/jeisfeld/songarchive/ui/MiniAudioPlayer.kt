@@ -48,7 +48,7 @@ import de.jeisfeld.songarchive.audio.PlaybackMode
 import de.jeisfeld.songarchive.audio.RepeatStyle
 import de.jeisfeld.songarchive.audio.audioKey
 import de.jeisfeld.songarchive.audio.audioTracks
-import de.jeisfeld.songarchive.audio.parseAudioRepeatConfiguration
+import de.jeisfeld.songarchive.audio.audioRepeatConfiguration
 import de.jeisfeld.songarchive.audio.rememberAudioOnline
 import de.jeisfeld.songarchive.audio.PlaybackViewModel
 import de.jeisfeld.songarchive.db.Song
@@ -67,7 +67,7 @@ fun MiniAudioPlayer(
     val downloadedAudio by OfflineAudio.get(context).downloads.collectAsState()
     val currentTrack by PlaybackViewModel.currentMp3Id.collectAsState()
     val tracks = song.audioTracks()
-    val repeatConfig = remember(song.audioConfig) { parseAudioRepeatConfiguration(song.audioConfig) }
+    val repeatConfig = remember(song, currentTrack) { song.audioRepeatConfiguration(currentTrack) }
     val hasRepeat = repeatConfig != null
 
     Card(

@@ -1,14 +1,14 @@
 (() => {
     const field = document.getElementById('audio-config');
     const editor = field.closest('.form-group');
-    const primary = document.getElementById('mp3filename');
-    const alternate = document.getElementById('mp3filename2');
     const status = document.getElementById('audio-config-status');
     const suggestions = document.getElementById('audio-config-templates');
-    const buttons = suggestions.querySelectorAll('[data-repeat-insert]');
-    let filename = null;
-    let cancelProbe = null;
-    let durationMillis = null;
+    const alternateSuggestions = document.getElementById('audio-config-alternate-templates');
+    const buttons = suggestions.querySelectorAll('[data-repeat-key][data-repeat-kind]');
+    const tracks = {
+        repeat: { input: document.getElementById('mp3filename') },
+        repeat2: { input: document.getElementById('mp3filename2') }
+    };
 
     function showStatus(message) {
         status.textContent = message;
@@ -23,7 +23,9 @@
             return null;
         }
         const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
-        if (!isObject(config) || (Object.hasOwn(config, 'repeat') && !isObject(config.repeat))) return null;
+        if (!isObject(config) || Object.keys(tracks).some(key => Object.hasOwn(config, key) && !isObject(config[key]))) {
+            return null;
+        }
         return config;
     }
 
@@ -35,22 +37,27 @@
     function updateButtons() {
         if (suggestions.hidden) return;
         const config = readConfig();
-        let hasSuggestion = false;
+        const hasAlternate = Boolean(tracks.repeat2.input.value.trim());
+        alternateSuggestions.hidden = !hasAlternate;
+        let isReading = false;
         for (const button of buttons) {
-            button.hidden = !config || !isMissing(config.repeat ?? {}, button.dataset.repeatInsert);
-            button.disabled = cancelProbe !== null;
-            hasSuggestion ||= !button.hidden;
+            const key = button.dataset.repeatKey;
+            const track = tracks[key];
+            const hasTrack = key === 'repeat2' ? hasAlternate : Boolean(track.filename) || !hasAlternate;
+            button.hidden = !config || !hasTrack || !isMissing(config[key] ?? {}, button.dataset.repeatKind);
+            button.disabled = Boolean(track.cancelProbe);
+            isReading ||= !button.hidden && button.disabled;
         }
         if (!config) {
             showStatus('Complete the JSON object before inserting repeat settings.');
-        } else if (hasSuggestion && cancelProbe) {
+        } else if (isReading) {
             showStatus('Reading MP3 duration…');
         } else {
             showStatus('');
         }
     }
 
-    function probeDuration(name) {
+    function probeDuration(track) {
         const audio = new Audio();
         audio.preload = 'metadata';
         const timer = window.setTimeout(() => finish(null), 10_000);
@@ -65,8 +72,8 @@
 
         function finish(end) {
             cancel();
-            cancelProbe = null;
-            durationMillis = end;
+            track.cancelProbe = null;
+            track.durationMillis = end;
             updateButtons();
         }
 
@@ -76,20 +83,20 @@
             finish(end > 0 ? end : null);
         };
         audio.onerror = () => finish(null);
-        audio.src = '../audio/songs/' + encodeURIComponent(name);
+        audio.src = '../audio/songs/' + encodeURIComponent(track.filename);
         return cancel;
     }
 
-    function updateDuration() {
-        const selected = primary.value.trim() || alternate.value.trim();
-        if (selected === filename) return;
-        cancelProbe?.();
-        filename = selected;
-        durationMillis = null;
-        cancelProbe = /^[^/\\]+\.mp3$/i.test(selected) ? probeDuration(selected) : null;
+    function updateDuration(track) {
+        const selected = track.input.value.trim();
+        if (selected === track.filename) return;
+        track.cancelProbe?.();
+        track.filename = selected;
+        track.durationMillis = null;
+        track.cancelProbe = /^[^/\\]+\.mp3$/i.test(selected) ? probeDuration(track) : null;
     }
 
-    function repeatClosingBrace(source) {
+    function repeatClosingBrace(source, key) {
         // Scan only structural tokens so quoted braces and nested repeat keys are ignored.
         let depth = 0;
         let insideRepeat = false;
@@ -103,7 +110,7 @@
                     insideRepeat = false;
                 }
                 depth--;
-            } else if (depth === 1 && JSON.parse(token) === 'repeat'
+            } else if (depth === 1 && JSON.parse(token) === key
                 && /^\s*:\s*\{/.test(source.slice(index + token.length))) {
                 insideRepeat = true;
             }
@@ -111,13 +118,13 @@
         return close;
     }
 
-    function insertProperties(config, properties) {
+    function insertProperties(config, key, properties) {
         const source = field.value;
-        const hasRepeat = Object.hasOwn(config, 'repeat');
-        const target = hasRepeat ? config.repeat : config;
-        const added = JSON.stringify(hasRepeat ? properties : { repeat: properties }).slice(1, -1);
+        const hasRepeat = Object.hasOwn(config, key);
+        const target = hasRepeat ? config[key] : config;
+        const added = JSON.stringify(hasRepeat ? properties : { [key]: properties }).slice(1, -1);
         const separator = Object.keys(target).length ? ', ' : '';
-        const close = hasRepeat ? repeatClosingBrace(source) : source.lastIndexOf('}');
+        const close = hasRepeat ? repeatClosingBrace(source, key) : source.lastIndexOf('}');
         const insertAt = close === -1 ? 1 : source.slice(0, close).trimEnd().length;
         field.value = close === -1
             ? `{${added}}`
@@ -136,15 +143,16 @@
         }
     }
 
-    function insert(kind) {
+    function insert(key, kind) {
         const config = readConfig();
-        const repeat = config?.repeat ?? {};
-        if (!config || !isMissing(repeat, kind)) return;
+        const repeat = config?.[key] ?? {};
+        const { durationMillis } = tracks[key];
+        if (!config || !isMissing(repeat, kind) || (key === 'repeat2' && !tracks[key].input.value.trim())) return;
 
         if (kind === 'loop') {
             const loop = { start: 0, end: durationMillis === null ? null : durationMillis / 1000, crossfade: 1 };
             const missing = Object.entries(loop).filter(([key]) => !Object.hasOwn(repeat, key));
-            insertProperties(config, Object.fromEntries(missing));
+            insertProperties(config, key, Object.fromEntries(missing));
             return;
         }
 
@@ -164,18 +172,18 @@
         const parts = Array.from({ length: count }, (_, index) => ({
             start: boundary(index), end: boundary(index + 1), crossfade: 1
         }));
-        insertProperties(config, { [kind]: parts });
+        insertProperties(config, key, { [kind]: parts });
     }
 
     for (const button of buttons) {
         // Keep focus in the editor even in browsers that do not focus buttons on mouse clicks.
         button.addEventListener('mousedown', event => event.preventDefault());
-        button.addEventListener('click', () => insert(button.dataset.repeatInsert));
+        button.addEventListener('click', () => insert(button.dataset.repeatKey, button.dataset.repeatKind));
     }
     field.addEventListener('input', updateButtons);
     field.addEventListener('focus', () => {
         suggestions.hidden = false;
-        updateDuration();
+        Object.values(tracks).forEach(updateDuration);
         updateButtons();
     });
     editor.addEventListener('focusout', event => {

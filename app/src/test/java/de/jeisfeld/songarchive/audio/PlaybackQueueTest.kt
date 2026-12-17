@@ -72,6 +72,27 @@ class PlaybackQueueTest {
     }
 
     @Test
+    fun recordingsUseIndependentRepeatConfigurations() {
+        val current = song("2", alternate = true).copy(audioConfig = """
+            {"repeat":{"start":2,"end":11},"repeat2":{"parts2":[{"start":6,"end":15}]}}
+        """.trimIndent())
+
+        assertEquals(AudioRepeatSection(2_000, 11_000), current.audioRepeatConfiguration(0)?.regular?.parts?.single())
+        val alternate = current.audioRepeatConfiguration(1)
+        assertNull(alternate?.regular)
+        assertEquals(AudioRepeatSection(6_000, 15_000), alternate?.individual?.parts?.single())
+        assertEquals(alternate, current.copy(mp3filename = " ").audioRepeatConfiguration(0))
+    }
+
+    @Test
+    fun anAlternateRecordingWithoutRepeat2UsesWholeRecordingPlayback() {
+        val current = song("2", alternate = true).copy(audioConfig = """{"repeat":{"start":2,"end":11}}""")
+
+        assertNull(current.audioRepeatConfiguration(1))
+        assertNull(current.copy(mp3filename = null).audioRepeatConfiguration(0))
+    }
+
+    @Test
     fun playsPrimaryAndAlternateInOrderBeforeContinuingToAnotherSong() = runBlocking {
         val first = song("2", alternate = true)
         val second = song("7", alternate = true)

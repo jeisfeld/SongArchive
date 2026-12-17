@@ -3,10 +3,15 @@ function validAudioConfig($config): bool {
     if (!is_object($config)) {
         return false;
     }
-    if (!property_exists($config, 'repeat')) {
-        return true;
+    foreach (['repeat', 'repeat2'] as $key) {
+        if (property_exists($config, $key) && !validAudioRepeat($config->$key)) {
+            return false;
+        }
     }
-    $repeat = $config->repeat;
+    return true;
+}
+
+function validAudioRepeat($repeat): bool {
     if (!is_object($repeat)) {
         return false;
     }

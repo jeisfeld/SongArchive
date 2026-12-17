@@ -5,6 +5,7 @@ import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParseException
 import com.google.gson.Strictness
+import de.jeisfeld.songarchive.db.Song
 import kotlin.math.roundToLong
 
 internal data class AudioRepeatSection(
@@ -97,10 +98,17 @@ internal data class AudioRepeatConfiguration(
     }
 }
 
-internal fun parseAudioRepeatConfiguration(config: String?): AudioRepeatConfiguration? {
+internal fun Song.audioRepeatConfiguration(trackIndex: Int): AudioRepeatConfiguration? {
+    // Playback indices are compact even when only MP3 Filename 2 is filled in.
+    if (trackIndex !in audioTracks().indices) return null
+    val repeatKey = if (trackIndex == 0 && !mp3filename.isNullOrBlank()) "repeat" else "repeat2"
+    return parseAudioRepeatConfiguration(audioConfig, repeatKey)
+}
+
+internal fun parseAudioRepeatConfiguration(config: String?, repeatKey: String = "repeat"): AudioRepeatConfiguration? {
     if (config == null) return null
     val repeat = try {
-        audioConfigJson.fromJson(config, JsonObject::class.java)?.get("repeat") as? JsonObject
+        audioConfigJson.fromJson(config, JsonObject::class.java)?.get(repeatKey) as? JsonObject
     } catch (_: JsonParseException) {
         null
     } ?: return null

@@ -1442,6 +1442,69 @@ test.describe('admin', () => {
             repeat: { ...directLoop, crossfade: 0.25, parts2: [{ start: 0, end: 1 }] },
             keep: true,
         });
+
+        const alternate = page.getByLabel('MP3 Filename 2');
+        await alternate.fill('alternate.mp3');
+        const alternateMetadata = page.waitForRequest('**/audio/songs/alternate.mp3');
+        await input.focus();
+        await alternateMetadata;
+        const alternateLoop = page.getByRole('button', { name: 'Insert loop for MP3 2', exact: true });
+        await alternateLoop.click();
+        expect(JSON.parse(await input.inputValue())).toEqual({
+            repeat: { ...directLoop, crossfade: 0.25, parts2: [{ start: 0, end: 1 }] },
+            repeat2: directLoop,
+            keep: true,
+        });
+        await expect(alternateLoop).toBeHidden();
+    });
+
+    test('the second MP3 gets its own repeat buttons and JSON block', async ({ page }) => {
+        await page.route('**/audio/songs/**', route => route.fulfill({ status: 404 }));
+        await page.route(url => url.pathname.endsWith('/edit-audio-config.js') && !url.searchParams.has('v'),
+            route => route.abort());
+        await page.goto('/admin/editsong.php?id=0012a');
+
+        const input = page.getByLabel('Audio configuration (JSON)');
+        const alternate = page.getByLabel('MP3 Filename 2');
+        const alternateButtons = page.locator('#audio-config-alternate-templates');
+        const repeat = { start: 5, end: 15, parts: [{ start: 3, end: 7 }], parts2: [{ start: 0, end: 10 }] };
+
+        await alternate.fill('  ');
+        await input.fill(JSON.stringify({ repeat, keep: true }));
+        await expect(alternateButtons).toBeHidden();
+
+        await alternate.fill('alternate.mp3');
+        await input.focus();
+        const loop = page.getByRole('button', { name: 'Insert loop for MP3 2', exact: true });
+        const parts = page.getByRole('button', { name: 'Insert parts for MP3 2', exact: true });
+        const parts2 = page.getByRole('button', { name: 'Insert parts2 for MP3 2', exact: true });
+        for (const kind of ['loop', 'parts', 'parts2']) {
+            await expect(page.getByRole('button', { name: 'Insert ' + kind, exact: true })).toBeHidden();
+        }
+        await expect(loop).toBeVisible();
+        await expect(parts).toBeVisible();
+        await expect(parts2).toBeVisible();
+
+        await loop.click();
+        await expect(loop).toBeHidden();
+        await expect(parts).toBeVisible();
+        await expect(parts2).toBeVisible();
+        page.once('dialog', dialog => dialog.accept('1'));
+        await parts.click();
+        await expect(parts).toBeHidden();
+        await expect(parts2).toBeVisible();
+        page.once('dialog', dialog => dialog.accept('1'));
+        await parts2.click();
+        await expect(parts2).toBeHidden();
+
+        const newSection = { start: 0, end: null, crossfade: 1 };
+        const both = { repeat, keep: true, repeat2: { ...newSection, parts: [newSection], parts2: [newSection] } };
+        expect(JSON.parse(await input.inputValue())).toEqual(both);
+
+        await alternate.clear();
+        await input.focus();
+        await expect(alternateButtons).toBeHidden();
+        expect(JSON.parse(await input.inputValue())).toEqual(both);
     });
 
     test('repeat insertion leaves invalid JSON alone and selects missing times without MP3 metadata', async ({ page }) => {
@@ -1530,6 +1593,17 @@ test.describe('admin', () => {
             await save.click();
             await expect(page.locator('.alert-error')).toContainText('end times in parts2 must be strictly increasing');
             expect((await getArchive()).songs.find(song => song.id === id).audio_config).toBe(parts2);
+
+            const alternate = '{"repeat":{"start":5,"end":15},"repeat2":{"parts":[{"start":2,"end":8}]}}';
+            await input.fill(alternate);
+            await save.click();
+            await expect(page.getByText('Song updated successfully.')).toBeVisible();
+            expect((await getArchive()).songs.find(song => song.id === id).audio_config).toBe(alternate);
+
+            await input.fill('{"repeat":{"start":5,"end":15},"repeat2":{"parts2":[{"start":5,"end":20},{"start":10,"end":15}]}}');
+            await save.click();
+            await expect(page.locator('.alert-error')).toContainText('end times in parts2 must be strictly increasing');
+            expect((await getArchive()).songs.find(song => song.id === id).audio_config).toBe(alternate);
 
             await input.fill('');
             await save.click();
