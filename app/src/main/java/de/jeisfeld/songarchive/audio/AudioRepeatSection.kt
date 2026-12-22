@@ -53,7 +53,7 @@ internal data class AudioRepeatSequence(
 
     fun repeatIndexAt(positionMillis: Long, preferredIndex: Int?): Int? {
         fun AudioRepeatSection.containsPosition(): Boolean = positionMillis in startMillis until endMillis
-        if (preferredIndex != null && parts[preferredIndex].containsPosition()) return preferredIndex
+        if (preferredIndex != null && parts.getOrNull(preferredIndex)?.containsPosition() == true) return preferredIndex
         return parts.indexOfFirst { it.containsPosition() }.takeIf { it >= 0 }
     }
 }

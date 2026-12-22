@@ -6,6 +6,38 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class RepeatPlaybackPlanTest {
+    @Test
+    fun lateCrossfadePlanningCanSeeTheSecondIndividualPartAfterSwitchingToASingleLoop() {
+        val regular = AudioRepeatSequence(listOf(AudioRepeatSection(5_000, 30_000, 1_000)))
+        val fades = regular.crossfades()
+        val oldClip = Body(15_000, 20_000, repeatIndex = 1, repeatPass = 3)
+        val fade = fades.getValue(0)
+
+        assertEquals(
+            RepeatPlaybackPlan(
+                Body(15_000, 20_000),
+                listOf(Body(20_000, 29_500), Overlap(0, fade), Body(5_500, 29_500, repeatIndex = 0))
+            ),
+            planRepeatPlayback(oldClip, 18_000, regular, fades)
+        )
+    }
+
+    @Test
+    fun anOverlapFromThePreviousStyleCanFinishAndStillSupportsSeeking() {
+        val regular = AudioRepeatSequence(listOf(AudioRepeatSection(5_000, 30_000)))
+        val oldOverlap = Overlap(1, LoopCrossfade(15_000, 20_000, 500, 500))
+        val loop = Body(5_000, 30_000, repeatIndex = 0)
+
+        assertEquals(
+            RepeatPlaybackPlan(oldOverlap, listOf(Body(15_500, 30_000), loop)),
+            planRepeatPlayback(oldOverlap, 20_000, regular)
+        )
+        assertEquals(
+            RepeatPlaybackPlan(loop, listOf(loop)),
+            planOrderedPartSeek(oldOverlap, 18_000, regular, emptyMap())
+        )
+    }
+
     private val section = AudioRepeatSequence(listOf(AudioRepeatSection(48_300, 72_400, 2_500)))
     private val fades = section.crossfades()
     private val fade = fades.getValue(0)

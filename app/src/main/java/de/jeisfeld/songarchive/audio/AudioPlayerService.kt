@@ -606,8 +606,8 @@ class AudioPlayerService : MediaSessionService() {
         val item = recordingItem ?: return
         val sequenceChanged = mode == PlaybackMode.REPEAT &&
             selectRepeatSequence(PlaybackMode.loadSelection(this).repeatStyle)
-        val index = repeatIndex.takeUnless { sequenceChanged }
         val sequence = repeatSequence.takeIf { mode == PlaybackMode.REPEAT }
+        val index = repeatIndex?.takeIf { !sequenceChanged && sequence != null && it in sequence.parts.indices }
         sectionIsActive = sequence != null
         if (repeatSequence == null) {
             player.setMediaItem(item, position)

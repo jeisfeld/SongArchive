@@ -20,6 +20,14 @@ internal data class RepeatPlaybackPlan(
     val upcoming: List<RecordingPart>
 )
 
+// Media3 can still report a clip from the previous style while the playlist is being updated.
+internal fun RecordingPart.Body.forRepeatSequence(sequence: AudioRepeatSequence): RecordingPart.Body =
+    if (repeatIndex != null && repeatIndex !in sequence.parts.indices) {
+        copy(repeatIndex = null, repeatPass = 0)
+    } else {
+        this
+    }
+
 internal fun RecordingPart?.repeatIndexForSeek(): Int? = when (this) {
     is RecordingPart.Body -> repeatIndex
     is RecordingPart.Overlap -> incomingIndex
@@ -65,13 +73,14 @@ internal fun planRepeatPlayback(
         return RepeatPlaybackPlan(current, listOf(next.current) + next.upcoming)
     }
 
-    val body = current as RecordingPart.Body
-    val currentEnd = body.endMillis
+    val playing = current as RecordingPart.Body
+    val currentEnd = playing.endMillis
     if (sequence == null) {
         // The clipped stream may already have signalled EOS to the renderer. Queue the rest in a new source.
-        return RepeatPlaybackPlan(body, listOfNotNull(currentEnd?.let { RecordingPart.Body(it) }))
+        return RepeatPlaybackPlan(playing, listOfNotNull(currentEnd?.let { RecordingPart.Body(it) }))
     }
 
+    val body = playing.forRepeatSequence(sequence)
     val nextIndex = sequence.nextIndex(body.repeatIndex)
     val partEnd = body.repeatIndex?.let { sequence.parts[it].endMillis } ?: sequence.firstPassEndMillis
     val fade = fades[nextIndex]?.takeIf { it.canPlayAt(positionMillis, currentEnd) }

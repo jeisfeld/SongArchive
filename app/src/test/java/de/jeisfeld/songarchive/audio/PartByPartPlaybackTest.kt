@@ -25,6 +25,19 @@ class PartByPartPlaybackTest {
     }
 
     @Test
+    fun switchingToIndividualRepeatDiscardsAnOutOfRangePartAndItsPassCount() {
+        val oldClip = Body(15_000, 21_000, repeatIndex = 2, repeatPass = 5)
+
+        assertEquals(
+            RepeatPlaybackPlan(
+                Body(15_000, 21_000, repeatIndex = 1),
+                listOf(Body(15_000, 21_000, repeatIndex = 1, repeatPass = 1))
+            ),
+            planPartByPartPlayback(oldClip, 16_000, sequence, emptyMap(), repetitions = 2)
+        )
+    }
+
+    @Test
     fun replanningAtTheClippedBoundaryKeepsTheIndividualCrossfade() {
         val fades = sequence.crossfades()
         val fade = fades.getValue(1)

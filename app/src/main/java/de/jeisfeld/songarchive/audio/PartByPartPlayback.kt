@@ -49,7 +49,7 @@ internal fun planPartByPartPlayback(
         return RepeatPlaybackPlan(current, listOf(next.current) + next.upcoming)
     }
 
-    val body = current as Body
+    val body = (current as Body).forRepeatSequence(sequence)
     val plan = sequence.partPassAt(positionMillis, body.repeatIndex, body.repeatPass, repetitions)
     val fade = plan?.let { sequence.fadeForPass(it, positionMillis, fades, body.endMillis) }
     val end = plan?.let { fade?.outgoingStartMillis ?: sequence.parts[it.index].endMillis }
