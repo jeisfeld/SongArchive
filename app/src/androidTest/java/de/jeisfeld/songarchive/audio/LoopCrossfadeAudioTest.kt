@@ -1,6 +1,12 @@
 package de.jeisfeld.songarchive.audio
 
 import android.net.Uri
+import androidx.annotation.OptIn
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.audio.AudioProcessor
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.source.SinglePeriodTimeline
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.Dispatchers
@@ -17,6 +23,37 @@ import java.nio.file.Files
 
 @RunWith(AndroidJUnit4::class)
 class LoopCrossfadeAudioTest {
+    @OptIn(UnstableApi::class)
+    @Test
+    fun smoothsTheOverlapAndRepeatOffContinuationButLeavesUntaggedAudioAlone() {
+        val processor = LoopBoundaryProcessor()
+        processor.configure(AudioProcessor.AudioFormat(16_000, 1, C.ENCODING_PCM_16BIT))
+        val fade = LoopCrossfade(1000, 3000, 500, 500)
+        val cut = fade.outgoingStartMillis
+        val parts = listOf(RecordingPart.Body(0, cut), RecordingPart.Overlap(0, fade), RecordingPart.Body(cut), null)
+        for (part in parts) {
+            val item = MediaItem.Builder().setUri("file:///test.mp3").setTag(part).build()
+            val timeline = SinglePeriodTimeline(1_000_000, true, false, false, null, item)
+            processor.flush(AudioProcessor.StreamMetadata.Builder()
+                .setTimeline(timeline)
+                .setPeriodUid(timeline.getUidOfPeriod(0))
+                .build())
+            val input = ByteBuffer.allocateDirect(256).order(ByteOrder.nativeOrder())
+            repeat(128) { input.putShort(12_000) }
+            input.flip()
+            processor.queueInput(input)
+            val result = ByteBuffer.allocate(256).order(ByteOrder.nativeOrder())
+            result.put(processor.output)
+            processor.queueEndOfStream()
+            result.put(processor.output)
+            assertEquals(256, result.position())
+            val edge = if (part == null) 12_000 else 0
+            assertEquals(edge, result.getShort(0).toInt())
+            assertEquals(12_000, result.getShort(128).toInt())
+            assertEquals(edge, result.getShort(254).toInt())
+        }
+    }
+
     @Test
     fun rendersAnMp3TransitionFromTheOutgoingToneToTheIncomingTone() = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
